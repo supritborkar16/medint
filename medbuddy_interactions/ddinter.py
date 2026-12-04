@@ -5,9 +5,9 @@ H L P R V; levels Major/Moderate/Minor/Unknown). The importer still refuses any 
 Licence: CC BY-NC-SA 4.0 (https://ddinter.scbdd.com/terms/). Non-commercial use with credit; any shared copy of
 the data keeps the same licence. Every imported rule carries the licence and source line.
 
-  python -m medbuddy_interactions.ddinter suggest  ../data/raw/ddinter            -> writes data/ddinter_mapping.csv
+  python -m medbuddy_interactions.ddinter suggest  data/raw/ddinter            -> writes data/ddinter_mapping.csv
   (hand-check the file; set verified=yes on rows that are the same molecule)
-  python -m medbuddy_interactions.ddinter import   ../data/raw/ddinter --version 1.0-2020-09-04
+  python -m medbuddy_interactions.ddinter import   data/raw/ddinter --version 1.0-2020-09-04
 
 Only drugs mapped in ddinter_mapping.csv with verified=yes are linked, and only rules where both drugs are
 linked are imported. Unlinked pairs are counted, never guessed.

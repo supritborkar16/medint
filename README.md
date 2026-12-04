@@ -38,6 +38,7 @@ docker compose exec db psql -U medbuddy -c "CREATE DATABASE interactions_test"
 To use real data:
 1. Download the DDInter CSVs from https://ddinter.scbdd.com/ into `data/raw/ddinter/`.
 2. Run `python -m medbuddy_interactions.seed`, then
-   `python -m medbuddy_interactions.ddinter import data/raw/ddinter <version>`.
+   `python -m medbuddy_interactions.ddinter suggest data/raw/ddinter`, hand-check `data/ddinter_mapping.csv`, then
+   `python -m medbuddy_interactions.ddinter import data/raw/ddinter --version <version>`.
 
 See `DATA-LICENSE.md` before using or sharing any data.
