@@ -7,7 +7,7 @@ from itertools import combinations
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, selectinload
 
-from .models import VERIFIED, DatasetVersion, DrugClass, Ingredient, InteractionRule, Product
+from .models import AUTO_MAPPED, VERIFIED, DatasetVersion, DrugClass, Ingredient, InteractionRule, Product
 
 FOUND = "INTERACTION_FOUND"
 NONE_FOUND = "NO_INTERACTION_FOUND_IN_CHECKED_SOURCES"
@@ -22,7 +22,7 @@ def _num(x):
 def check_interactions(db: Session, products: list[Product], new: Product | None = None) -> dict:
     """Check `products`. With `new`, only pairs (new, each of products) are checked: n-1 pairs, not all."""
     everyone = products + ([new] if new else [])
-    unable = [p for p in everyone if p.verification_status != VERIFIED or not p.ingredients]
+    unable = [p for p in everyone if p.verification_status not in (VERIFIED, AUTO_MAPPED) or not p.ingredients]
     ok = [p for p in everyone if p not in unable]
     pairs = [(new, p) for p in products] if new else list(combinations(everyone, 2))
     pairs = [(p, q) for p, q in pairs if p in ok and q in ok and p.id != q.id]
@@ -98,13 +98,14 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
     outcome = FOUND if interactions else UNABLE if unable else NONE_FOUND
     return {
         "outcome": outcome,
-        "checked_products": [{"id": p.id, "brand_name": p.brand_name} for p in everyone],
+        "checked_products": [{"id": p.id, "brand_name": p.brand_name, "verification_status": p.verification_status,
+                              "source": p.source} for p in everyone],
         "new_product_id": new.id if new else None,
         "pairs_checked": len(pairs),
         "interactions": interactions,
         "duplicates": duplicates,
         "unable_to_assess": [{"product_id": p.id, "brand_name": p.brand_name,
-                              "reason": "No ingredient data." if p.verification_status == VERIFIED
+                              "reason": "No ingredient data." if p.verification_status in (VERIFIED, AUTO_MAPPED)
                               else "Unverified product: composition entered by you, waiting for review."
                               if p.source is None else
                               "Unverified product from an online catalogue: its composition has not been checked."}
@@ -113,7 +114,7 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
         "checked_sources": [{"source": d.source, "version": d.version} for d in db.scalars(
             select(DatasetVersion).where(DatasetVersion.id.in_(select(InteractionRule.dataset_version_id).distinct()))
             .order_by(DatasetVersion.id))],
-        "disclaimer": "MedBuddy supports your decisions and does not replace advice. Do not start, stop or "
+        "disclaimer": "MedInt supports your decisions and does not replace advice. Do not start, stop or "
                       "change a medicine on your own. Consult your doctor or pharmacist.",
     }
 

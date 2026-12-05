@@ -15,6 +15,8 @@ class Base(DeclarativeBase):
 
 SYSTEMS = ("allopathic", "ayurvedic", "unani")
 VERIFIED, UNVERIFIED = "VERIFIED", "UNVERIFIED"
+# Bulk catalogue row whose composition was linked to ingredients by exact name match, never reviewed.
+AUTO_MAPPED = "AUTO_MAPPED"
 
 
 class DatasetVersion(Base):
@@ -83,7 +85,7 @@ class Product(Base):
     dosage_form: Mapped[str] = mapped_column(String(50))
     route: Mapped[str] = mapped_column(String(50))
     manufacturer: Mapped[str | None] = mapped_column(String(200))
-    verification_status: Mapped[str] = mapped_column(Enum(VERIFIED, UNVERIFIED, name="verification_status"))
+    verification_status: Mapped[str] = mapped_column(Enum(VERIFIED, UNVERIFIED, AUTO_MAPPED, name="verification_status"))
     # Composition exactly as the user typed it from the pack ("Not listed" entries).
     composition_text: Mapped[str | None] = mapped_column(Text)
     # NULL = seed or typed by the user; otherwise a bulk catalogue (catalogue.SOURCE), never verified on import.

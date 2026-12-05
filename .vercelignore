@@ -1,0 +1,8 @@
+.venv/
+tests/
+data/
+.claude/
+*.md
+.env
+.env.*
+.vercel/

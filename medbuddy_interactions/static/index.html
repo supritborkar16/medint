@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedInt</title>
+<style>
+  /* One narrow column: search, your list, then the result, read top to bottom. */
+  :root {
+    --bg: #f6f7f5; --panel: #ffffff; --ink: #1c2420; --muted: #5d6963; --line: #dde2de;
+    --accent: #1f6f5c; --accent-ink: #ffffff;
+    --major: #b3261e; --major-bg: #fbe9e7; --moderate: #9a5b00; --moderate-bg: #fdf1dc;
+    --minor: #4a5a8a; --minor-bg: #e9edf7; --ok-bg: #e6f2ec; --unable-bg: #eceeed;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121614; --panel: #1b201d; --ink: #e5ebe7; --muted: #9aa69f; --line: #2e3631;
+      --accent: #5fbf9f; --accent-ink: #0d1411;
+      --major: #ff8a80; --major-bg: #3a1d1a; --moderate: #f2b35b; --moderate-bg: #352812;
+      --minor: #a9b8e6; --minor-bg: #1f2538; --ok-bg: #18302a; --unable-bg: #262b28;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; display: grid; gap: 24px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+  h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .badge { display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 99px; font-size: 12px;
+           background: var(--moderate-bg); color: var(--moderate); font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+
+  .search { position: relative; }
+  .search input { width: 100%; padding: 12px 14px; font: inherit; color: var(--ink); background: var(--bg);
+                  border: 1px solid var(--line); border-radius: 8px; }
+  .search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .suggest { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px;
+             list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+             box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); max-height: 360px; overflow-y: auto; }
+  .suggest li { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+  .suggest li[aria-selected="true"], .suggest li:hover { background: var(--ok-bg); }
+  .suggest .empty { color: var(--muted); cursor: default; background: none !important; }
+  .name { font-weight: 600; }
+  .tag { color: var(--moderate); }
+  .sub { color: var(--muted); font-size: 13px; }
+
+  .meds { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .meds li { display: flex; gap: 12px; align-items: center; justify-content: space-between;
+             padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .meds li > div { min-width: 0; }
+  .hint { color: var(--muted); margin: 0; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; }
+  .remove { border: 1px solid var(--line); background: none; color: var(--muted); padding: 4px 10px; flex: none; }
+  .remove:hover { color: var(--major); border-color: var(--major); }
+  .clear { border: none; background: none; color: var(--accent); padding: 0; margin-top: 10px; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .outcome { padding: 14px 16px; border-radius: 10px; font-weight: 600; }
+  .outcome small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .outcome.found { background: var(--major-bg); color: var(--major); }
+  .outcome.none { background: var(--ok-bg); }
+  .outcome.unable { background: var(--unable-bg); }
+  .results { display: grid; gap: 16px; }
+  .card { border: 1px solid var(--line); border-left: 4px solid var(--sev); border-radius: 8px; padding: 12px 14px;
+          background: var(--panel); }
+  .card.major { --sev: var(--major); } .card.moderate { --sev: var(--moderate); }
+  .card.minor { --sev: var(--minor); } .card.unknown { --sev: var(--line); }
+  .card h3 { margin: 0; font-size: 16px; }
+  .card p { margin: 6px 0 0; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 700;
+          text-transform: uppercase; letter-spacing: 0.04em; margin-right: 6px; }
+  .pill.major { background: var(--major-bg); color: var(--major); }
+  .pill.moderate { background: var(--moderate-bg); color: var(--moderate); }
+  .pill.minor { background: var(--minor-bg); color: var(--minor); }
+  .pill.unknown { background: var(--unable-bg); color: var(--muted); }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 8px; font-family: var(--mono); overflow-wrap: anywhere; }
+  .meta a { color: var(--accent); }
+  .err { color: var(--major); }
+  footer { color: var(--muted); font-size: 13px; }
+  @media (prefers-reduced-motion: no-preference) { .results { animation: in .2s ease-out; } }
+  @keyframes in { from { opacity: .4; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MedInt</h1>
+    <p>Check Indian medicines and Ayurvedic herbs for interactions and duplicate ingredients.</p>
+    <span class="badge">Prototype · rules not reviewed by a pharmacist</span>
+  </header>
+
+  <section class="panel">
+    <h2><label for="q">Add a medicine</label></h2>
+    <div class="search">
+      <input id="q" type="search" autocomplete="off" placeholder="Brand or ingredient, e.g. Dolo 650, Combiflam, warfarin"
+             role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list">
+      <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Your medicines</h2>
+    <ul id="meds" class="meds"></ul>
+    <p id="meds-empty" class="hint">Nothing added yet. Add two or more medicines to check them together.</p>
+    <button id="clear" class="clear" hidden>Remove all</button>
+  </section>
+
+  <section id="results" class="results" aria-live="polite"></section>
+
+  <footer id="footer"></footer>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const KEY = "medint.meds";
+let meds = [];
+try { meds = JSON.parse(localStorage.getItem(KEY)) || []; } catch { meds = []; }
+let options = [], active = -1, searchSeq = 0, checkSeq = 0;
+
+const ingredients = (p) => p.ingredients.map((i) => i.name + (i.amount != null ? ` ${i.amount} ${i.unit ?? ""}` : "")).join(" + ");
+const describe = (p) => [p.strength_text, p.dosage_form, p.manufacturer].filter(Boolean).join(" · ");
+const STATUS = {AUTO_MAPPED: "Online listing, ingredients auto-matched, not verified",
+                UNVERIFIED: "Ingredients not structured: cannot be checked"};
+const contents = (p) => ingredients(p) || p.composition_text || "";
+
+// ---- search ----
+let timer;
+$("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(runSearch, 150); });
+$("#q").addEventListener("keydown", (e) => {
+  if ($("#suggest").hidden) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+    paintSuggest();
+  } else if (e.key === "Enter" && options[active]) { e.preventDefault(); add(options[active]); }
+  else if (e.key === "Escape") closeSuggest();
+});
+document.addEventListener("click", (e) => { if (!e.target.closest(".search")) closeSuggest(); });
+
+async function runSearch() {
+  const q = $("#q").value.trim();
+  if (q.length < 2) return closeSuggest();
+  const seq = ++searchSeq;
+  try {
+    const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    if (seq !== searchSeq) return;  // a newer search already answered
+    options = data; active = data.length ? 0 : -1; paintSuggest();
+  } catch { options = []; paintSuggest("Search failed. Is the server running?"); }
+}
+
+function paintSuggest(message) {
+  const ul = $("#suggest");
+  ul.innerHTML = options.length ? options.map((p, i) => `
+    <li role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}">
+      <div class="name">${esc(p.brand_name)}</div>
+      <div class="sub">${esc(describe(p))}</div>
+      <div class="sub">${esc(contents(p).slice(0, 160))}</div>
+      ${STATUS[p.verification_status] ? `<div class="sub tag">${STATUS[p.verification_status]}</div>` : ""}
+    </li>`).join("") : `<li class="empty">${esc(message || "No match in the catalogue.")}</li>`;
+  ul.hidden = false;
+  $("#q").setAttribute("aria-expanded", "true");
+  $("#q").setAttribute("aria-activedescendant", active >= 0 ? "opt" + active : "");
+  ul.querySelectorAll("[data-i]").forEach((li) => li.addEventListener("click", () => add(options[+li.dataset.i])));
+  ul.querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest"});
+}
+
+function closeSuggest() {
+  $("#suggest").hidden = true; options = []; active = -1;
+  $("#q").setAttribute("aria-expanded", "false");
+}
+
+// ---- list ----
+function add(p) {
+  if (!meds.some((m) => m.id === p.id)) meds.push({id: p.id, brand_name: p.brand_name, ing: contents(p).slice(0, 160),
+                                                    status: STATUS[p.verification_status] || ""});
+  $("#q").value = ""; closeSuggest(); $("#q").focus(); changed();
+}
+function remove(id) { meds = meds.filter((m) => m.id !== id); changed(); }
+$("#clear").addEventListener("click", () => { meds = []; changed(); });
+
+function changed() {
+  try { localStorage.setItem(KEY, JSON.stringify(meds)); } catch {}
+  $("#meds").innerHTML = meds.map((m) => `
+    <li><div><div class="name">${esc(m.brand_name)}</div><div class="sub">${esc(m.ing)}</div>${m.status ? `<div class="sub tag">${esc(m.status)}</div>` : ""}</div>
+    <button class="remove" data-id="${m.id}" aria-label="Remove ${esc(m.brand_name)}">Remove</button></li>`).join("");
+  $("#meds").querySelectorAll(".remove").forEach((b) => b.addEventListener("click", () => remove(+b.dataset.id)));
+  $("#meds-empty").hidden = meds.length > 0;
+  $("#clear").hidden = meds.length < 2;
+  runCheck();
+}
+
+// ---- check ----
+const OUTCOME = {
+  INTERACTION_FOUND: ["found", "Interaction found", "At least one stored rule matches these medicines."],
+  NO_INTERACTION_FOUND_IN_CHECKED_SOURCES: ["none", "No interaction found in the checked sources",
+    "This does not mean the combination is safe. The rulebook may not cover it."],
+  UNABLE_TO_ASSESS: ["unable", "Unable to assess", "One or more medicines could not be checked."],
+};
+
+async function runCheck() {
+  const seq = ++checkSeq;
+  if (!meds.length) { $("#results").innerHTML = ""; $("#footer").innerHTML = ""; return; }
+  try {
+    const r = await fetch("/api/check", {method: "POST", headers: {"Content-Type": "application/json"},
+                                         body: JSON.stringify({product_ids: meds.map((m) => m.id)})});
+    if (r.status === 404) {  // a saved medicine no longer exists in the catalogue
+      meds = []; try { localStorage.removeItem(KEY); } catch {}
+      changed(); return;
+    }
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    if (seq === checkSeq) paintResults(data);
+  } catch { if (seq === checkSeq) $("#results").innerHTML = `<p class="err">The check failed. Is the server running?</p>`; }
+}
+
+function source(s) {
+  const bits = [s.source, s.source_record_id, "v" + s.dataset_version, s.review_status];
+  const cite = s.citation_url ? ` · <a href="${esc(s.citation_url)}" target="_blank" rel="noopener">${esc(s.pmid ? "PMID " + s.pmid : "citation")}</a>` : "";
+  return `<div class="meta">Source: ${bits.map(esc).join(" · ")}${cite}</div>`;
+}
+
+function paintResults(d) {
+  const [cls, title, note] = OUTCOME[d.outcome];
+  const pairsNote = meds.length < 2 ? "Add another medicine to check pairs." : `${d.pairs_checked} pair(s) checked.`;
+  let html = `<div class="outcome ${cls}">${title}<small>${note} ${pairsNote}</small></div>`;
+  const auto = d.checked_products.filter((p) => p.verification_status === "AUTO_MAPPED");
+  if (auto.length) html += `<p class="sub tag">${auto.map((p) => esc(p.brand_name)).join(", ")}: ingredients taken from an
+    online listing and matched automatically. Check the pack.</p>`;
+
+  if (d.interactions.length) {
+    html += `<div><h2>Interactions (${d.interactions.length})</h2><div class="results">` + d.interactions.map((f) => `
+      <article class="card ${esc(f.severity)}">
+        <h3><span class="pill ${esc(f.severity)}">${esc(f.severity)}</span>${esc(f.a.brand_name)} + ${esc(f.b.brand_name)}</h3>
+        <div class="sub">${esc(f.a.ingredient)} + ${esc(f.b.ingredient)} · matched on ${f.matched_on.map((m) => esc(m.name) + (m.type === "class" ? " (family)" : "")).join(" + ")}</div>
+        ${f.mechanism ? `<p>${esc(f.mechanism)}</p>` : ""}
+        ${f.management ? `<p><strong>What to do:</strong> ${esc(f.management)}</p>` : ""}
+        <div class="meta">Evidence: ${esc(f.evidence_level ?? "not given")} · Relevance: ${esc(f.clinical_relevance ?? "not given")}</div>
+        ${source(f.source)}
+      </article>`).join("") + `</div></div>`;
+  }
+
+  if (d.duplicates.length) {
+    html += `<div><h2>Duplicate ingredients (${d.duplicates.length})</h2><div class="results">` + d.duplicates.map((x) => `
+      <article class="card moderate">
+        <h3>${esc(x.ingredient)} is in ${x.products.length} of your medicines</h3>
+        <p>${x.products.map((p) => `${esc(p.brand_name)}${p.amount != null ? ` (${esc(p.amount)} ${esc(p.unit)})` : ""}`).join(", ")}</p>
+        <p>${x.total_per_dose ? `<strong>Together: ${esc(x.total_per_dose.amount)} ${esc(x.total_per_dose.unit)} per dose.</strong>`
+              : "No combined total: amounts are missing or the medicines are taken differently (e.g. gel and tablet)."}</p>
+      </article>`).join("") + `</div></div>`;
+  }
+
+  if (d.unable_to_assess.length) {
+    html += `<div><h2>Could not check</h2>` + d.unable_to_assess.map((u) =>
+      `<article class="card unknown"><h3>${esc(u.brand_name)}</h3><p>${esc(u.reason)}</p></article>`).join("") + `</div>`;
+  }
+
+  $("#results").innerHTML = html;
+  $("#footer").innerHTML = `<p>Checked sources: ${d.checked_sources.map((s) => esc(s.source + " " + s.version)).join(", ")}.</p>
+    <p>${esc(d.disclaimer)}</p>`;
+}
+
+changed();
+</script>
+</body>
+</html>

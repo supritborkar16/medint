@@ -476,6 +476,11 @@ def seed(db: Session) -> None:
 
 
 if __name__ == "__main__":
+    from .db import engine
+    from .models import Base
+    with engine.begin() as c:  # first run on an empty database: extension and tables
+        c.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+    Base.metadata.create_all(engine)
     with SessionLocal() as s:
         seed(s)
         print("seeded:", s.query(Product).count(), "products,", s.query(Ingredient).count(), "ingredients,",
