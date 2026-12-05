@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 from .matching import _ingredient_ids
 from .models import Ingredient, Product
 
-_PART = re.compile(r"^(?P<name>[^()]+?)\s*(?:\((?P<dose>[^()]*)\))?$")
+# The dose is the LAST parenthetical, and only if it holds a digit: "Vitamin B6 (Pyridoxine) (50mg)" ->
+# name "Vitamin B6 (Pyridoxine)", dose "50mg". Earlier parentheticals stay in the name (synonyms, qualifiers).
+_PART = re.compile(r"^(?P<name>.*?)\s*\((?P<dose>[^()]*\d[^()]*)\)\s*$")
 _DOSE = re.compile(r"^(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>mg|mcg|g|gm|iu|%)(?P<per>\s*/\s*\d*(?:\.\d+)?\s*(?:ml|g|gm))?",
                    re.I)
 _KIT = re.compile(r"\b(kit|combi\s*pack|combipack)\b", re.I)
@@ -27,7 +29,7 @@ def parse(text: str) -> list[dict]:
         if not raw:
             continue
         m = _PART.match(raw)
-        name, dose = (m["name"].strip(), (m["dose"] or "").strip()) if m else (raw, "")
+        name, dose = (m["name"].strip(), m["dose"].strip()) if m else (raw, "")
         d = _DOSE.match(dose)
         unit = None
         if d:

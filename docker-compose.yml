@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: medbuddy
       POSTGRES_DB: interactions
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"  # local only: the dev password is not secret
     volumes:
       - pgdata:/var/lib/postgresql/data
 

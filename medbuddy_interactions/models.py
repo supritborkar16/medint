@@ -113,6 +113,8 @@ class ProductIngredient(Base):
     unit: Mapped[str | None] = mapped_column(String(20))  # mg, ml, %, part (Ayurvedic proportion)
     part_used: Mapped[str | None] = mapped_column(String(50))  # Ayurvedic: fruit, root, rhizome ...
     ingredient: Mapped[Ingredient] = relationship(lazy="joined")
+    # "Which products contain ingredient X" (search by ingredient); the PK only covers product_id first.
+    __table_args__ = (Index("ix_product_ingredient_ingredient", "ingredient_id"),)
 
 
 class InteractionRule(Base):

@@ -23,6 +23,22 @@ def test_form_route():
     assert form_route("") == ("unknown", "unknown")
 
 
+def test_parse_keeps_name_parentheticals_and_takes_last_as_dose():
+    from medbuddy_interactions.composition import parse
+    [p] = parse("Vitamin B6 (Pyridoxine) (50mg)")
+    assert (p["name"], p["amount"], p["unit"]) == ("Vitamin B6 (Pyridoxine)", 50.0, "mg")
+    [p] = parse("Calcium (as carbonate)")  # no digit: not a dose
+    assert (p["name"], p["amount"]) == ("Calcium (as carbonate)", None)
+    from medbuddy_interactions.import_1mg import _variants
+    assert _variants("paracetamol/acetaminophen") == ["paracetamol", "acetaminophen", "paracetamol/acetaminophen"]
+    assert _variants("vitamin b6 (pyridoxine)") == ["vitamin b6", "pyridoxine", "vitamin b6 (pyridoxine)"]
+    assert _variants("tramadol") == ["tramadol"]
+    # A bad full-name ingredient from an earlier import must not win over the real one.
+    from medbuddy_interactions.import_1mg import _known
+    by_name = {"paracetamol": 1, "paracetamol/acetaminophen": 99}
+    assert next(_known(v, by_name) for v in _variants("paracetamol/acetaminophen") if _known(v, by_name)) == 1
+
+
 def test_salt_and_mineral_names_map_to_known_ingredients():
     from medbuddy_interactions.import_1mg import _known
     by_name = {"dextromethorphan": 1, "zinc": 2, "iron": 3, "clavulanic acid": 4, "potassium": 5}
@@ -41,6 +57,11 @@ def test_import(db, tmp_path):
                                   "pack_size": "strip of 10 tablets", "manufacturer": "Test Labs"},
         dict.fromkeys(med, "") | {"name": "Testazepam", "composition": "Zzznewdrugine (5mg)",
                                   "pack_size": "strip of 10 tablets", "manufacturer": "Test Labs"},
+        # Slashed synonym and an extra parenthetical: both must land on known ingredients, not new ones.
+        dict.fromkeys(med, "") | {"name": "Testdismol P", "composition": "Paracetamol/Acetaminophen  (50mg) +  Tramadol (500mg)",
+                                  "pack_size": "vial of 2 ml Injection", "manufacturer": "Test Labs"},
+        dict.fromkeys(med, "") | {"name": "Testobion", "composition": "Thiamine(Vitamin B1) (250mg) + Vitamin B6 (Pyridoxine) (50mg)",
+                                  "pack_size": "strip of 10 tablets", "manufacturer": "Test Labs"},
         dict.fromkeys(med, "") | {"name": "Dolo 650", "composition": "Paracetamol (650mg)",  # already in catalogue
                                   "pack_size": "strip of 15 tablets", "manufacturer": "Micro Labs"},
     ])
@@ -54,7 +75,16 @@ def test_import(db, tmp_path):
             "ingredients": "Tulsi, Mulethi", "uses": ""}])
     try:
         out = import_1mg.run(db, tmp_path)
-        assert out == {"medicines": 2, "auto_mapped": 2, "new_ingredients": 1, "otc": 2}
+        assert out == {"medicines": 4, "auto_mapped": 4, "new_ingredients": 1, "otc": 2}
+        dismol = db.scalars(select(Product).filter_by(brand_name="Testdismol P")).one()
+        assert sorted((pi.ingredient.canonical_name, float(pi.amount)) for pi in dismol.ingredients) == [
+            ("paracetamol", 50.0), ("tramadol", 500.0)]
+        bion = db.scalars(select(Product).filter_by(brand_name="Testobion")).one()
+        assert sorted(pi.ingredient.canonical_name for pi in bion.ingredients) == ["pyridoxine", "thiamine"]
+        # The paracetamol + warfarin rule now reaches the injection.
+        assert check_interactions(db, [dismol, db.scalars(select(Product).filter_by(brand_name="Warf 5")).one()]
+                                  )["outcome"] == FOUND
+        assert import_1mg.relink(db)["removed_ingredients"] == 0  # relink is stable: same links, nothing orphaned
         liv = db.scalars(select(Product).filter_by(brand_name="Test Liv. 52 Tablet")).one()
         assert liv.verification_status == UNVERIFIED and liv.composition_text is None and liv.manufacturer is None
         flam = db.scalars(select(Product).filter_by(brand_name="Testoflam 400")).one()

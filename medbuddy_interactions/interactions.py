@@ -103,6 +103,8 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
                       "ingredient": base_ings[y].canonical_name},
                 "matched_on": [_subject_name(t, i, base_ings, class_names) for t, i in
                                ((r.subject_a_type, r.subject_a_id), (r.subject_b_type, r.subject_b_id))],
+                # False when either product's ingredients were auto-matched from a listing, not checked by a person.
+                "composition_verified": p.verification_status == VERIFIED and q.verification_status == VERIFIED,
                 "severity": r.severity, "evidence_level": r.evidence_level,
                 "clinical_relevance": r.clinical_relevance, "mechanism": r.mechanism, "management": r.management,
                 "source": {"source": r.source, "source_record_id": r.source_record_id,

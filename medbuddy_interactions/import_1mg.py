@@ -11,13 +11,14 @@ every product in otc_list.csv is imported, with ingredients and maker from otc_d
 Brands already in the catalogue (same search_name) are skipped.
 
   python -m medbuddy_interactions.import_1mg "C:/path/to/Scraping"
+  python -m medbuddy_interactions.import_1mg relink     (re-parse stored compositions after a parser fix)
 """
 import csv
 import re
 import sys
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -75,6 +76,65 @@ def _known(n: str, by_name: dict[str, int]) -> int | None:
     return None
 
 
+def _variants(n: str) -> list[str]:
+    """Names to try, cleaned pieces first and the raw full name last, so an earlier bad import of the full name
+    ('paracetamol/acetaminophen') never wins over the real ingredient ('paracetamol').
+    'vitamin b6 (pyridoxine)' -> 'vitamin b6', 'pyridoxine', itself."""
+    bare = re.sub(r"\s*\([^()]*\)", "", n).strip()
+    out = []
+    for x in [bare] + [x.strip() for x in re.findall(r"\(([^()]*)\)", n)]:
+        for y in [s.strip() for s in x.split("/")] + [x]:
+            if y and y not in out:
+                out.append(y)
+    return out + ([n] if n not in out else [])
+
+
+def _ingredient_for(db: Session, n: str, by_name: dict[str, int]) -> tuple[int, bool]:
+    """(ingredient id, created?) for one composition name. Exact name/alias/salt matches only, never fuzzy."""
+    for v in _variants(n):
+        iid = _known(v, by_name)
+        if iid is not None:
+            return iid, False
+    # qualifier and synonyms dropped: 'progesterone (natural micronized)' -> 'progesterone'
+    canonical = re.sub(r"\s*\([^()]*\)", "", n).split("/")[0].strip() or n
+    if canonical in by_name:
+        return by_name[canonical], False
+    ing = Ingredient(canonical_name=canonical[:200], system="allopathic")
+    db.add(ing)
+    db.flush()
+    by_name[canonical] = ing.id
+    return ing.id, True
+
+
+def _map_parts(db: Session, parts: list[dict], by_name: dict[str, int]) -> tuple[list | None, int]:
+    """[(ingredient_id, amount, unit)] for a parsed composition, or None if a part has no name; plus new count."""
+    mapped, new = [], 0
+    for p in parts:
+        n = " ".join(p["name"].lower().split())[:200]
+        if not n:
+            return None, new
+        iid, created = _ingredient_for(db, n, by_name)
+        new += created
+        mapped.append((iid, _amount(p["amount"]), (p["unit"] or None) and p["unit"][:20]))
+    return (mapped if parts else None), new
+
+
+def _link_rows(pid: int, mapped: list) -> list[dict]:
+    seen, rows = set(), []
+    for iid, amount, unit in mapped:
+        if iid not in seen:  # a composition naming one ingredient twice keeps the first
+            seen.add(iid)
+            rows.append({"product_id": pid, "ingredient_id": iid, "amount": amount, "unit": unit})
+    return rows
+
+
+def _name_index(db: Session) -> dict[str, int]:
+    by_name = {n.lower(): i for n, i in db.execute(select(Ingredient.canonical_name, Ingredient.id))}
+    by_name |= {a.lower(): i for a, i in db.execute(select(IngredientAlias.alias, IngredientAlias.ingredient_id))
+                if a.lower() not in by_name}
+    return by_name
+
+
 def _amount(a):
     return a if a is not None and a < 1e7 else None  # Numeric(10,3) limit; huge counts are not doses anyway
 
@@ -91,9 +151,7 @@ def _insert_products(db: Session, rows: list[dict]) -> dict[tuple, int]:
 
 
 def import_medicines(db: Session, path: Path, known: set[str]) -> dict:
-    by_name = {n.lower(): i for n, i in db.execute(select(Ingredient.canonical_name, Ingredient.id))}
-    by_name |= {a.lower(): i for a, i in db.execute(select(IngredientAlias.alias, IngredientAlias.ingredient_id))
-                if a.lower() not in by_name}
+    by_name = _name_index(db)
     products, links, new_ings = [], {}, 0
     with path.open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
@@ -104,36 +162,16 @@ def import_medicines(db: Session, path: Path, known: set[str]) -> dict:
             known.add(sn)
             form, route = form_route(r["pack_size"])
             maker = r["manufacturer"].strip()[:200] or None
-            parts = parse(r["composition"])
-            mapped = []
-            for p in parts:
-                n = " ".join(p["name"].lower().split())[:200]
-                if not n:
-                    mapped = None
-                    break
-                iid = _known(n, by_name)
-                if iid is None:
-                    ing = Ingredient(canonical_name=n, system="allopathic")
-                    db.add(ing)
-                    db.flush()
-                    iid = by_name[n] = ing.id
-                    new_ings += 1
-                mapped.append((iid,_amount(p["amount"]), (p["unit"] or None) and p["unit"][:20]))
-            ok = bool(parts) and mapped is not None
+            mapped, new = _map_parts(db, parse(r["composition"]), by_name)
+            new_ings += new
+            ok = mapped is not None
             products.append({"brand_name": name, "search_name": sn, "dosage_form": form, "route": route,
                              "manufacturer": maker, "strength_text": None, "composition_text": r["composition"],
                              "verification_status": AUTO_MAPPED if ok else UNVERIFIED, "source": SOURCE})
             if ok:
                 links[(name, form, route, maker)] = mapped
     ids = _insert_products(db, products)
-    pi_rows = []
-    for key, mapped in links.items():
-        if key in ids:
-            seen = set()
-            for iid, amount, unit in mapped:
-                if iid not in seen:  # a composition naming one ingredient twice keeps the first
-                    seen.add(iid)
-                    pi_rows.append({"product_id": ids[key], "ingredient_id": iid, "amount": amount, "unit": unit})
+    pi_rows = [row for key, mapped in links.items() if key in ids for row in _link_rows(ids[key], mapped)]
     for i in range(0, len(pi_rows), CHUNK * 2):
         db.execute(insert(ProductIngredient).values(pi_rows[i:i + CHUNK * 2]))
     return {"medicines": len(ids), "auto_mapped": sum(1 for k in links if k in ids), "new_ingredients": new_ings}
@@ -172,6 +210,36 @@ def run(db: Session, folder: Path) -> dict:
     return out
 
 
+def relink(db: Session) -> dict:
+    """Re-parse every AUTO_MAPPED product's stored composition and replace its ingredient links (after parser
+    fixes), then delete ingredients nothing refers to any more (no product, rule, alias, class, salt or external ID)."""
+    by_name = _name_index(db)
+    rows = db.execute(select(Product.id, Product.composition_text)
+                      .where(Product.source == SOURCE, Product.verification_status == AUTO_MAPPED)).all()
+    pi_rows, new = [], 0
+    for pid, comp in rows:
+        mapped, n = _map_parts(db, parse(comp), by_name)
+        new += n
+        if mapped:
+            pi_rows += _link_rows(pid, mapped)
+    db.execute(text("DELETE FROM product_ingredient pi USING product p WHERE pi.product_id = p.id "
+                    "AND p.source = :s AND p.verification_status = 'AUTO_MAPPED'"), {"s": SOURCE})
+    for i in range(0, len(pi_rows), CHUNK * 2):
+        db.execute(insert(ProductIngredient).values(pi_rows[i:i + CHUNK * 2]))
+    removed = db.execute(text("""
+        DELETE FROM ingredient i WHERE i.base_moiety_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM product_ingredient x WHERE x.ingredient_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM ingredient_alias x WHERE x.ingredient_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM ingredient_class x WHERE x.ingredient_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM external_id x WHERE x.ingredient_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM ingredient s WHERE s.base_moiety_id = i.id)
+          AND NOT EXISTS (SELECT 1 FROM interaction_rule r WHERE (r.subject_a_type = 'ingredient' AND r.subject_a_id = i.id)
+                                                            OR (r.subject_b_type = 'ingredient' AND r.subject_b_id = i.id))
+        RETURNING i.id""")).all()
+    db.commit()
+    return {"products": len(rows), "links": len(pi_rows), "new_ingredients": new, "removed_ingredients": len(removed)}
+
+
 if __name__ == "__main__":
     with SessionLocal() as s:
-        print(run(s, Path(sys.argv[1])))
+        print(relink(s) if sys.argv[1] == "relink" else run(s, Path(sys.argv[1])))

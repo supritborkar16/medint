@@ -5,9 +5,7 @@ development set (source MEDBUDDY_SEED, review_status UNREVIEWED). Replace the ru
 imports and have a pharmacist verify every brand before anything ships.
 
 Run:  python -m medbuddy_interactions.seed           (idempotent: rows that already exist are left alone)
-      python -m medbuddy_interactions.seed --reset   (also wipes personal data: medications, dose logs, "Not listed" products)
 """
-import sys
 from datetime import date
 
 from sqlalchemy import select, text

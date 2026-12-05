@@ -1,6 +1,7 @@
-"""Medicine matching: normalise -> exact (brand or ingredient alias) -> pg_trgm fuzzy top 5.
+"""Medicine matching: normalise -> exact (brand or ingredient alias) -> pg_trgm fuzzy, top `limit`.
 
-Results are suggestions only. The user picks the exact product and confirms its ingredients.
+Results are suggestions only; match_type tells the page whether they are exact or closest-looking guesses.
+The user picks the exact product.
 """
 import re
 
@@ -36,10 +37,11 @@ def _ingredient_ids(db: Session, n: str, fuzzy: bool, base: bool = True) -> dict
         q = select(names.c.iid, score).where(score > 0.6)
     else:
         q = select(names.c.iid, literal(1.0)).where(names.c.name == n)
+    hits = db.execute(q).all()
+    ings = {i.id: i for i in db.scalars(select(Ingredient).where(Ingredient.id.in_({iid for iid, _ in hits})))}
     out: dict[int, float] = {}
-    for iid, s in db.execute(q):
-        ing = db.get(Ingredient, iid)
-        key = ing.base_id if base else ing.id
+    for iid, s in hits:
+        key = ings[iid].base_id if base else iid
         out[key] = max(out.get(key, 0), float(s))
     return out
 

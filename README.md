@@ -1,15 +1,19 @@
 # medbuddy-interactions
 
 A drug–drug and herb–drug interaction checker for Indian medicines, split out of the MedBuddy app.
-Everything it reports comes from a stored, sourced record (source, record ID, dataset version). Nothing is guessed.
+Every interaction it reports comes from a stored rule with a source, record ID and dataset version; no rule is
+invented. What is *not* hand-checked: medicine compositions in the bulk catalogue (linked to ingredients by exact
+name match, status `AUTO_MAPPED`) and search results (fuzzy matches are suggestions the user picks from).
 
 It never says "safe". A check returns one of three outcomes:
 
-- `INTERACTION_FOUND`: a stored rule matches two of the medicines.
+- `INTERACTION_FOUND`: a stored rule matches two of the medicines. Each finding says whether both compositions were
+  verified (`composition_verified`); auto-mapped products are checked but flagged.
 - `NO_INTERACTION_FOUND_IN_CHECKED_SOURCES`: no stored rule matched. That is not the same as safe.
-- `UNABLE_TO_ASSESS`: a medicine is unverified or its ingredients are unknown.
+- `UNABLE_TO_ASSESS`: a medicine has no usable ingredient list (status `UNVERIFIED`).
 
-It also reports duplicate ingredients (for example two products that both contain paracetamol) with per-dose totals.
+It also reports repeated ingredients (for example two products that both contain paracetamol) with the sum of the
+listed strengths. That sum is not a dose: the schedule is unknown.
 
 Decision support only. It is not clinically reviewed and must not be used to start, stop or change medicines.
 Users should consult a doctor or pharmacist.
@@ -43,13 +47,16 @@ docker compose exec db psql -U medbuddy -c "CREATE DATABASE interactions"
 .venv/Scripts/python -m uvicorn medbuddy_interactions.api:app --reload
 ```
 
-Open http://localhost:8000. API docs are at `/api/docs` (`GET /api/search?q=`, `POST /api/check {"product_ids": [...]}`).
+Open http://localhost:8000. The page uses two endpoints: `GET /api/search?q=` (1–100 characters) and
+`POST /api/check {"product_ids": [...]}` (1–30 IDs; unknown IDs come back as a 404 listing `detail.missing`).
+Interactive API docs are switched off.
 
 Hosted version: https://medint-gamma.vercel.app (Vercel project `medint`, database: Supabase project `medint`, Mumbai).
 `DATABASE_URL` lives in a git-ignored `.env` locally and as a Vercel secret. To refresh:
 
 ```bash
 .venv/Scripts/python -m medbuddy_interactions.import_1mg "<folder with medicines.csv, otc_list.csv, otc_details.csv>"
+.venv/Scripts/python -m medbuddy_interactions.import_1mg relink   # after changing composition.py / name matching
 npx vercel deploy --prod
 ```
 

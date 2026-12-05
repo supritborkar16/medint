@@ -53,6 +53,26 @@ def test_check_rejects_bad_input():
     assert client.get("/api/search", params={"q": ""}).status_code == 422
 
 
+def test_missing_ids_are_listed_so_the_page_drops_only_those():
+    [dolo] = ids("Dolo 650")
+    r = client.post("/api/check", json={"product_ids": [dolo, 999999]})
+    assert r.status_code == 404 and r.json()["detail"]["missing"] == [999999]
+    assert client.post("/api/check", json={"product_ids": list(range(1, 32))}).status_code == 422  # over 30
+
+
+def test_security_headers_robots_and_no_public_docs():
+    r = client.get("/")
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert client.get("/robots.txt").text.startswith("User-agent: *")
+    assert client.get("/api/docs").status_code == 404 and client.get("/openapi.json").status_code == 404
+
+
+def test_findings_say_whether_compositions_were_verified():
+    d = client.post("/api/check", json={"product_ids": ids("Combiflam", "Warf 5")}).json()
+    assert d["interactions"] and all(f["composition_verified"] for f in d["interactions"])
+
+
 def test_same_medicine_twice_counts_once():
     [i] = ids("Dolo 650")
     d = client.post("/api/check", json={"product_ids": [i, i]}).json()

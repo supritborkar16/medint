@@ -12,4 +12,9 @@ The MIT licence covers the **code** only. The data has its own terms:
 - **Must-alert pairs** (`must_alert.py`) come from Phansalkar S, et al. *J Am Med Inform Assoc.* 2012;19(5):735–743
   (PMID 22539083), Table 2.
 - **Seed rules and brand compositions** (`seed.py`) were hand-written for development. Every rule is `UNREVIEWED`,
-  and none has been checked by a pharmacist or clinician.
+  and none has been checked by a pharmacist or clinician. The 44 seed rules have no published citation recorded.
+- **1mg catalogue** (`import_1mg.py`, rows with `product.source = 'TATA_1MG_SCRAPE'`): product names, pack sizes,
+  manufacturers and composition text scraped from 1mg.com in December 2026. **No licence covers this data.** 1mg's
+  terms of use forbid scraping, and the project owner chose to publish it on the hosted site anyway. It is not
+  included in this repository and must not be redistributed. Remove it with
+  `DELETE FROM product WHERE source = 'TATA_1MG_SCRAPE';`.
