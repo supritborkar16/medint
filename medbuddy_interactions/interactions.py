@@ -2,6 +2,7 @@
 
 Outcomes: INTERACTION_FOUND | NO_INTERACTION_FOUND_IN_CHECKED_SOURCES | UNABLE_TO_ASSESS
 """
+import re
 from itertools import combinations
 
 from sqlalchemy import select, tuple_
@@ -13,6 +14,20 @@ FOUND = "INTERACTION_FOUND"
 NONE_FOUND = "NO_INTERACTION_FOUND_IN_CHECKED_SOURCES"
 UNABLE = "UNABLE_TO_ASSESS"
 _SEVERITY_ORDER = {"major": 0, "moderate": 1, "minor": 2, "unknown": 3}
+
+
+_SUPPLEMENT_CLASSES = {"Vitamins", "Mineral supplements", "Iron preparations"}
+# shortcut: name pattern for 1mg ingredients that carry no drug class yet; replace with ATC classes when mapped.
+_SUPPLEMENT_NAME = re.compile(r"vitamin|zinc|calcium|iron|ferrous|magnesium|copper|manganese|selenium|chromium|"
+                              r"iodine|molybdenum|phosphorus|folic|biotin|niacin|riboflavin|thiamine|pyridoxine|"
+                              r"cobalamin|tocopher|calciferol|ascorbic|lycopene|pantothen|boron|omega")
+
+
+def _kind(ing: Ingredient) -> str:
+    """'medicine' or 'supplement' (vitamin/mineral): repeated supplements usually matter less than repeated drugs."""
+    if {c.name for c in ing.classes} & _SUPPLEMENT_CLASSES or _SUPPLEMENT_NAME.search(ing.canonical_name):
+        return "supplement"
+    return "medicine"
 
 
 def _num(x):
@@ -50,9 +65,12 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
         units = {r["unit"] for r in rows}
         same = len(units) == 1 and all(r["amount"] is not None for r in rows) and all(r["route"] == "oral" for r in rows)
         duplicates.append({"ingredient_id": b, "ingredient": base_ings[b].canonical_name, "products": rows,
+                           "kind": _kind(base_ings[b]),
+                           # Sum of listed strengths only: the schedule (units per dose, timing) is not known.
                            "total_per_dose": {"amount": sum(r["amount"] for r in rows), "unit": units.pop()}
                            if same else None,
                            "source": {"source": "MEDBUDDY_CATALOGUE", "note": "Product compositions"}})
+    duplicates.sort(key=lambda d: (d["kind"] != "medicine", d["ingredient"]))
 
     # Interactions: every (subject of x, subject of y) key, looked up in one query.
     wanted: dict[tuple, list] = {}

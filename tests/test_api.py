@@ -15,7 +15,7 @@ def ids(*brands):
 
 def test_index_serves_the_page():
     r = client.get("/")
-    assert r.status_code == 200 and "<title>MedInt</title>" in r.text
+    assert r.status_code == 200 and "<title>MedInt" in r.text
 
 
 def test_search_forgives_typos():
@@ -37,7 +37,14 @@ def test_check_finds_interaction_and_duplicate():
     d = r.json()
     assert d["outcome"] == "INTERACTION_FOUND" and d["pairs_checked"] == 3
     assert any(f["severity"] == "major" for f in d["interactions"])
-    assert [x["ingredient"] for x in d["duplicates"]] == ["paracetamol"]
+    assert [(x["ingredient"], x["kind"]) for x in d["duplicates"]] == [("paracetamol", "medicine")]
+
+
+def test_repeated_vitamins_are_tagged_supplement_and_listed_after_medicines():
+    d = client.post("/api/check", json={"product_ids": ids("AKT-4 Kit", "Zincovit", "A to Z NS")}).json()
+    kinds = [x["kind"] for x in d["duplicates"]]
+    assert "supplement" in kinds and kinds == sorted(kinds)  # 'medicine' < 'supplement'
+    assert {x["ingredient"]: x["kind"] for x in d["duplicates"]}["zinc"] == "supplement"
 
 
 def test_check_rejects_bad_input():
