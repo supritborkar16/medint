@@ -6,7 +6,8 @@ publish them anyway (Dec 2026). Every row is tagged source=TATA_1MG_SCRAPE so it
 
 medicines.csv: each composition part is linked to an ingredient by EXACT name or alias only (no fuzzy guesses).
 Names the catalogue does not know become new ingredients. Fully parsed products get AUTO_MAPPED, which the checker
-runs on but labels as "not verified". OTC rows have free-text ingredients, so they stay UNVERIFIED (unable to assess).
+runs on but labels as "not verified". OTC rows have free-text ingredients, so they stay UNVERIFIED (unable to assess);
+every product in otc_list.csv is imported, with ingredients and maker from otc_details.csv where it has them.
 Brands already in the catalogue (same search_name) are skipped.
 
   python -m medbuddy_interactions.import_1mg "C:/path/to/Scraping"
@@ -146,10 +147,11 @@ def import_otc(db: Session, folder: Path, known: set[str]) -> int:
     products = []
     with (folder / "otc_list.csv").open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            d = details.pop(r["url"], None)  # pop: each product once
+            # Listed products the detail scraper has not reached yet still go in, without ingredients or maker.
+            d = details.pop(r["url"], None) or {"manufacturer": "", "ingredients": ""}
             name = r["name"].strip()[:200]
             sn = normalise(name)[:200]
-            if d is None or not name or sn in known:
+            if not name or sn in known:
                 continue
             known.add(sn)
             form, route = form_route(r["pack_size"])

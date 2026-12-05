@@ -23,6 +23,14 @@ def test_search_forgives_typos():
     assert "Combiflam" in names
 
 
+def test_search_ignores_spaces_and_dots():
+    for q, brand in [("thyronorm50", "Thyronorm 50"), ("restyl025", "Restyl 0.25"), ("pand", "Pan-D")]:
+        assert client.get("/api/search", params={"q": q}).json()[0]["brand_name"] == brand, q
+    # Every product containing the typed text whole ranks above near-misses ("akt4" -> AKT-4 Kit, not Aten).
+    names = [p["brand_name"] for p in client.get("/api/search", params={"q": "akt4"}).json()]
+    assert names[0] == "AKT-4 Kit"
+
+
 def test_check_finds_interaction_and_duplicate():
     r = client.post("/api/check", json={"product_ids": ids("Combiflam", "Warf 5", "Dolo 650")})
     assert r.status_code == 200

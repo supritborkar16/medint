@@ -4,10 +4,10 @@ Results are suggestions only. The user picks the exact product and confirms its 
 """
 import re
 
-from sqlalchemy import case, func, literal, or_, select, text
+from sqlalchemy import case, func, literal, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
-from .models import Ingredient, IngredientAlias, Product, ProductIngredient
+from .models import COMPACT_SQL, Ingredient, IngredientAlias, Product, ProductIngredient
 
 _NOISE = {"tablet", "tablets", "tab", "tabs", "capsule", "capsules", "cap", "caps", "ip", "bp", "usp",
           "mg", "mcg", "ml", "syrup", "strip", "churna", "powder"}
@@ -18,6 +18,13 @@ def normalise(text: str) -> str:
     t = re.sub(r"(\d)\s*(mg|mcg|ml)\b", r"\1", t)  # "650mg" -> "650"
     t = re.sub(r"[^a-z0-9.%]+", " ", t)  # "Pan-D" -> "pan d"; never merges it with "pan"
     return " ".join(w for w in t.split() if w not in _NOISE)
+
+
+COMPACT_NAME = literal_column(COMPACT_SQL)  # literal, not bound, so the planner matches the expression index
+
+
+def compact(normalised: str) -> str:
+    return re.sub(r"[ .]", "", normalised)
 
 
 def _ingredient_ids(db: Session, n: str, fuzzy: bool, base: bool = True) -> dict[int, float]:
@@ -65,11 +72,16 @@ def search(db: Session, query: str, limit: int = 5) -> list[dict]:
         # Index-friendly form of "similarity or word_similarity > 0.3, or prefix" (GIN trigram index on search_name).
         db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = 0.3"))
         prefix = Product.search_name.startswith(n, autoescape=True)
-        score = (func.greatest(func.similarity(Product.search_name, n), func.word_similarity(n, Product.search_name))
-                 + case((prefix, 0.3), else_=0)).label("s")
+        # Spaces and dots ignored, so "liv52" finds "Liv. 52" (same expression as ix_product_search_compact_trgm).
+        cq = compact(n)
+        score = (func.greatest(func.similarity(Product.search_name, n), func.word_similarity(n, Product.search_name),
+                               func.word_similarity(cq, COMPACT_NAME))
+                 + case((prefix, 0.3), else_=0)
+                 + case((func.strpos(COMPACT_NAME, cq) > 0, 0.3), else_=0)).label("s")  # typed text found whole
         scores = {pid: float(s) for pid, s in db.execute(
             select(Product.id, score)
-            .where(or_(Product.search_name.op("%")(n), Product.search_name.op("%>")(n), prefix))
+            .where(or_(Product.search_name.op("%")(n), Product.search_name.op("%>")(n), prefix,
+                       COMPACT_NAME.op("%>")(cq)))
             .order_by(score.desc(), Product.id).limit(limit * 4))}  # ties: seed rows first (lowest ids)
         for pid, s in _products_with(db, _ingredient_ids(db, n, fuzzy=True)).items():
             scores[pid] = max(scores.get(pid, 0), s * 0.9)

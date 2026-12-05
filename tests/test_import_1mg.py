@@ -46,13 +46,17 @@ def test_import(db, tmp_path):
     ])
     write(tmp_path / "otc_list.csv", ["section", "category", "name", "pack_size", "price_inr", "url"],
           [{"section": "Ayurveda", "category": "x", "name": "Test Herbal Syrup", "pack_size": "bottle of 100 ml Syrup",
-            "price_inr": "", "url": "u1"}])
+            "price_inr": "", "url": "u1"},
+           {"section": "Ayurveda", "category": "x", "name": "Test Liv. 52 Tablet", "pack_size": "100 tablets",
+            "price_inr": "", "url": "u2"}])  # no detail row yet: still imported
     write(tmp_path / "otc_details.csv", ["url", "category_l1", "category_l2", "manufacturer", "ingredients", "uses"],
           [{"url": "u1", "category_l1": "Ayurveda", "category_l2": "", "manufacturer": "Herb Co",
             "ingredients": "Tulsi, Mulethi", "uses": ""}])
     try:
         out = import_1mg.run(db, tmp_path)
-        assert out == {"medicines": 2, "auto_mapped": 2, "new_ingredients": 1, "otc": 1}
+        assert out == {"medicines": 2, "auto_mapped": 2, "new_ingredients": 1, "otc": 2}
+        liv = db.scalars(select(Product).filter_by(brand_name="Test Liv. 52 Tablet")).one()
+        assert liv.verification_status == UNVERIFIED and liv.composition_text is None and liv.manufacturer is None
         flam = db.scalars(select(Product).filter_by(brand_name="Testoflam 400")).one()
         assert flam.verification_status == AUTO_MAPPED and flam.route == "oral"
         assert sorted(pi.ingredient.canonical_name for pi in flam.ingredients) == ["ibuprofen", "paracetamol"]

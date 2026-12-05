@@ -76,6 +76,9 @@ class IngredientClass(Base):
     drug_class_id: Mapped[int] = mapped_column(ForeignKey("drug_class.id", ondelete="CASCADE"), primary_key=True)
 
 
+COMPACT_SQL = "regexp_replace(product.search_name, '[ .]', '', 'g')"  # search name without spaces or dots
+
+
 class Product(Base):
     __tablename__ = "product"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -97,6 +100,8 @@ class Product(Base):
         UniqueConstraint("brand_name", "dosage_form", "route", "manufacturer", name="uq_product_identity"),
         Index("ix_product_search_trgm", "search_name", postgresql_using="gin",
               postgresql_ops={"search_name": "gin_trgm_ops"}),
+        Index("ix_product_search_compact_trgm", text(COMPACT_SQL.replace("product.", "") + " gin_trgm_ops"),
+              postgresql_using="gin"),
     )
 
 
