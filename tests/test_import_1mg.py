@@ -1,4 +1,5 @@
 import csv
+import json
 
 from sqlalchemy import select, text
 
@@ -98,6 +99,33 @@ def test_import(db, tmp_path):
         assert r["outcome"] == FOUND and r["checked_products"][0]["verification_status"] == AUTO_MAPPED
         assert check_interactions(db, [herbal, warf])["outcome"] == UNABLE
         assert import_1mg.run(db, tmp_path) == {"medicines": 0, "auto_mapped": 0, "new_ingredients": 0, "otc": 0}
+
+        def item(id, name, maker, system="Ayurveda", category="Mind Care", **kw):
+            return {"id": id, "name": name, "manufacturer": maker, "system": system, "category": category,
+                    "subcategory": None, "pack_size": "10 tablets", "price_inr": 10.0, "rx_required": False,
+                    "uses": [], "ingredients": None} | kw
+        (tmp_path / "products.jsonl").write_text("\n".join(json.dumps(r) for r in [
+            item(1, "Testoflam 400", "Test  Labs", "Allopathy", "PAIN ANALGESICS", rx_required=True, price_inr=42.5),
+            item(2, "Test Herbal Syrup", "Other Co", uses=["wrong maker"]),
+            item(3, "Test Herbal Syrup", "Herb Co", uses=["Cough"]),  # same name, the maker picks this one
+            item(4, "Test Liv. 52 Tablet", "Himalaya", ingredients="Caper bush"),  # unique name, fills gaps
+            item(5, "Testazepam", "A Labs"), item(6, "Testazepam", "B Labs"),  # shared name, no maker match: skipped
+            item(7, "Dolo 650 Tablet", "Micro Labs Ltd", "Allopathy", "PAIN ANALGESICS",
+                 subcategory="Analgesic & Antipyretic-PCM", ingredients="never written"),
+        ]), encoding="utf-8")
+        assert import_1mg.enrich(db, tmp_path / "products.jsonl") == {
+            "dataset_rows": 7, "matched_by_name_and_maker": 2, "matched_by_unique_name": 2}
+        db.expire_all()
+        get = lambda n: db.scalars(select(Product).filter_by(brand_name=n)).one()
+        assert (get("Testoflam 400").category, get("Testoflam 400").rx_required, float(get("Testoflam 400").price_inr)) \
+            == ("PAIN ANALGESICS", True, 42.5)
+        assert get("Test Herbal Syrup").catalogue_id == 3 and get("Test Herbal Syrup").uses == ["Cough"]
+        liv = get("Test Liv. 52 Tablet")
+        assert (liv.manufacturer, liv.composition_text, liv.verification_status) == ("Himalaya", "Caper bush", UNVERIFIED)
+        assert get("Testazepam").catalogue_id is None
+        dolo = get("Dolo 650")  # seed row: display columns only, its own maker and composition stay
+        assert (dolo.subcategory, dolo.manufacturer, dolo.composition_text) == (
+            "Analgesic & Antipyretic-PCM", "Micro Labs", None)
     finally:
         db.rollback()
         with db.begin():

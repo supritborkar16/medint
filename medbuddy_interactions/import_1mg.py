@@ -12,8 +12,11 @@ Brands already in the catalogue (same search_name) are skipped.
 
   python -m medbuddy_interactions.import_1mg "C:/path/to/Scraping"
   python -m medbuddy_interactions.import_1mg relink     (re-parse stored compositions after a parser fix)
+  python -m medbuddy_interactions.import_1mg enrich "C:/path/to/Scraping/dataset/products.jsonl"
+                                                       (fill system/category/price/pack/uses from the cleaned dataset)
 """
 import csv
+import json
 import re
 import sys
 from pathlib import Path
@@ -27,8 +30,8 @@ from .db import SessionLocal
 from .matching import normalise
 from .models import AUTO_MAPPED, UNVERIFIED, DatasetVersion, Ingredient, IngredientAlias, Product, ProductIngredient
 
-SOURCE, VERSION = "TATA_1MG_SCRAPE", "2026-12-05"
-LICENCE = "Scraped from 1mg.com on 2026-12-04/05. 1mg's terms forbid scraping; not licensed for reuse."
+SOURCE, VERSION = "TATA_1MG_SCRAPE", "2026-12-08"
+LICENCE = "Scraped from 1mg.com on 2026-12-04/08. 1mg's terms forbid scraping; not licensed for reuse."
 CHUNK = 2000
 
 # pack-size word -> (dosage_form, route). Route "oral" lets duplicate doses be summed; others never are.
@@ -200,9 +203,13 @@ def import_otc(db: Session, folder: Path, known: set[str]) -> int:
     return len(_insert_products(db, products))
 
 
-def run(db: Session, folder: Path) -> dict:
+def _record_version(db: Session) -> None:
     if not db.scalars(select(DatasetVersion).filter_by(source=SOURCE, version=VERSION)).first():
         db.add(DatasetVersion(source=SOURCE, version=VERSION, licence_note=LICENCE))
+
+
+def run(db: Session, folder: Path) -> dict:
+    _record_version(db)
     known = set(db.scalars(select(Product.search_name)))
     out = import_medicines(db, folder / "medicines.csv", known)
     out["otc"] = import_otc(db, folder, known)
@@ -240,6 +247,51 @@ def relink(db: Session) -> dict:
     return {"products": len(rows), "links": len(pi_rows), "new_ingredients": new, "removed_ingredients": len(removed)}
 
 
+_CAT_COLS = ["sn", "maker", "catalogue_id", "system", "category", "subcategory", "pack_size", "price_inr",
+             "rx_required", "uses", "ingredients", "manufacturer"]
+_SET_DISPLAY = """catalogue_id = c.catalogue_id, system = c.system, category = c.category, subcategory = c.subcategory,
+    pack_size = c.pack_size, price_inr = c.price_inr, rx_required = c.rx_required, uses = c.uses,
+    composition_text = CASE WHEN p.source = :s THEN COALESCE(p.composition_text, c.ingredients) ELSE p.composition_text END,
+    manufacturer = CASE WHEN p.source = :s THEN COALESCE(p.manufacturer, c.manufacturer) ELSE p.manufacturer END"""
+
+
+def _maker_key(m: str | None) -> str:
+    return " ".join((m or "").lower().split())
+
+
+def enrich(db: Session, path: Path) -> dict:
+    """Fill the display-only catalogue columns from the cleaned dataset (one JSON product per line). A product
+    matches on search_name + manufacturer, else on search_name when exactly one dataset row has that name (a name
+    shared by several makers is never guessed). For 1mg rows it also fills ingredients/maker the first import lacked.
+    Ingredient links, verification status and names are never changed."""
+    rows = []
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            rows.append((normalise(r["name"][:200])[:200], _maker_key(r["manufacturer"]), r["id"], r["system"],
+                         r["category"][:100], (r["subcategory"] or "")[:200] or None, (r["pack_size"] or "")[:200] or None,
+                         r["price_inr"], r["rx_required"], json.dumps(r["uses"], ensure_ascii=False) if r["uses"] else None,
+                         (r["ingredients"] or "")[:4000] or None, (r["manufacturer"] or "")[:200] or None))
+    db.execute(text("""CREATE TEMP TABLE cat (sn text, maker text, catalogue_id bigint, system text, category text,
+        subcategory text, pack_size text, price_inr numeric(10,2), rx_required boolean, uses jsonb, ingredients text,
+        manufacturer text) ON COMMIT DROP"""))
+    with db.connection().connection.cursor() as cur, cur.copy(f"COPY cat ({', '.join(_CAT_COLS)}) FROM STDIN") as cp:
+        for row in rows:
+            cp.write_row(row)
+    db.execute(text("CREATE INDEX ON cat (sn, maker)"))
+    db.execute(text("ANALYZE cat"))
+    by_maker = db.execute(text(f"""UPDATE product p SET {_SET_DISPLAY}
+        FROM cat c WHERE p.search_name = c.sn AND c.maker <> '' AND lower(regexp_replace(p.manufacturer, '[[:space:]]+', ' ', 'g')) = c.maker"""),
+        {"s": SOURCE}).rowcount
+    by_name = db.execute(text(f"""UPDATE product p SET {_SET_DISPLAY}
+        FROM (SELECT * FROM cat WHERE sn IN (SELECT sn FROM cat GROUP BY sn HAVING count(*) = 1)) c
+        WHERE p.catalogue_id IS NULL AND p.search_name = c.sn"""), {"s": SOURCE}).rowcount
+    _record_version(db)
+    db.commit()
+    return {"dataset_rows": len(rows), "matched_by_name_and_maker": by_maker, "matched_by_unique_name": by_name}
+
+
 if __name__ == "__main__":
     with SessionLocal() as s:
-        print(relink(s) if sys.argv[1] == "relink" else run(s, Path(sys.argv[1])))
+        cmd = sys.argv[1]
+        print(relink(s) if cmd == "relink" else enrich(s, Path(sys.argv[2])) if cmd == "enrich" else run(s, Path(cmd)))

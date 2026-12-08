@@ -2,7 +2,7 @@
 from datetime import date, datetime
 
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Numeric, String, Text,
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Numeric, String, Text,
     UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -94,6 +94,16 @@ class Product(Base):
     # NULL = seed or typed by the user; otherwise a bulk catalogue (catalogue.SOURCE), never verified on import.
     source: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Catalogue details from the bulk source (import_1mg.enrich), for browsing and display only; the checker never
+    # reads them. system/category/subcategory: e.g. Allopathy / CARDIAC / Statins, Ayurveda / Mind Care / NULL.
+    catalogue_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    system: Mapped[str | None] = mapped_column(String(50))
+    category: Mapped[str | None] = mapped_column(String(100))
+    subcategory: Mapped[str | None] = mapped_column(String(200))
+    pack_size: Mapped[str | None] = mapped_column(String(200))
+    price_inr: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    rx_required: Mapped[bool | None] = mapped_column(Boolean)
+    uses: Mapped[list | None] = mapped_column(JSONB)
     ingredients: Mapped[list["ProductIngredient"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin", order_by="ProductIngredient.ingredient_id")
     __table_args__ = (
@@ -102,6 +112,7 @@ class Product(Base):
               postgresql_ops={"search_name": "gin_trgm_ops"}),
         Index("ix_product_search_compact_trgm", text(COMPACT_SQL.replace("product.", "") + " gin_trgm_ops"),
               postgresql_using="gin"),
+        Index("ix_product_class", "system", "category", "subcategory"),
     )
 
 
