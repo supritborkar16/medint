@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>.s{stroke:#161719}@media (prefers-color-scheme:dark){.s{stroke:#F1F2F3}}</style>
+  <defs><rect id="cap" x="23" y="5" width="18" height="54" rx="9"/><clipPath id="ca"><use href="#cap" transform="rotate(-35 32 32)"/></clipPath></defs>
+  <g clip-path="url(#ca)"><use href="#cap" transform="rotate(35 32 32)" fill="#FF5A2E"/></g>
+  <g class="s" fill="none" stroke-width="4"><use href="#cap" transform="rotate(-35 32 32)"/><use href="#cap" transform="rotate(35 32 32)"/></g>
+</svg>

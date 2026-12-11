@@ -7,17 +7,18 @@
 <meta name="description" content="Search Indian brands, generics and Ayurvedic products and check them together for documented interactions and repeated ingredients. Prototype, not clinically validated.">
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
-<meta name="theme-color" content="#161719">
+<meta name="theme-color" content="#141013">
 <meta property="og:title" content="MedInt · Check your medicines for interactions">
 <meta property="og:description" content="Check your medicines for documented interactions and repeated ingredients. Prototype, not clinically validated.">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff5a2e'/%3E%3Cpath d='M7 24V8h4l5 8 5-8h4v16h-4v-9l-5 7-5-7v9z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="/static/site.css?v=ember">  <!-- bump v when shared CSS moves, so cached copies don't pair old CSS with new HTML -->
 <script src="/static/site.js" defer></script>
+<script src="/static/grainient.js" defer></script>
 <style>
   .intro { padding: clamp(36px, 5vw, 64px) 0 clamp(28px, 3vw, 40px); }
   .intro-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s5) var(--s7); align-items: end; }
@@ -220,7 +221,7 @@
     Compositions and interaction rules may be incomplete or wrong, and no rule has been reviewed by a pharmacist yet.
     Check with a pharmacist before changing any medicine.</div></div>
   <nav class="wrap nav" aria-label="Main">
-    <a class="mark" href="/" aria-label="MedInt home"><i></i>MedInt</a>
+    <a class="mark" href="/" aria-label="MedInt home"><img src="/static/mark.svg" alt="" width="26" height="26">MedInt</a>
     <ul>
       <li><a href="/">How it works</a></li>
       <li><a href="/check" aria-current="page">Checker</a></li>
@@ -229,7 +230,8 @@
 </div>
 
 <main id="main">
-  <header class="intro glow-ground">
+  <header class="intro grain-hero">
+    <canvas data-grainient aria-hidden="true"></canvas>
     <div class="wrap intro-grid" data-enter>
       <div>
         <span class="eyebrow">Checker · live</span>
