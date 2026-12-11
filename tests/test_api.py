@@ -18,6 +18,11 @@ def test_index_serves_the_page():
     assert r.status_code == 200 and "<title>MedInt" in r.text
 
 
+def test_checker_page_and_shared_assets_serve():
+    assert 'id="q"' in client.get("/check").text
+    assert client.get("/static/site.css").status_code == 200
+
+
 def test_search_forgives_typos():
     names = [p["brand_name"] for p in client.get("/api/search", params={"q": "combiflm"}).json()]
     assert "Combiflam" in names

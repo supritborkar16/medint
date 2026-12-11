@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,14 +42,22 @@ class CheckRequest(BaseModel):
     product_ids: list[int] = Field(min_length=1, max_length=MAX_MEDICINES)
 
 
+app.mount("/static", StaticFiles(directory=STATIC), name="static")  # site.css and site.js shared by both pages
+
+
 @app.get("/")
-def index():
+def index():  # the method page: how a check works, and where to report a flaw
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/check")
+def checker():
+    return FileResponse(STATIC / "check.html")
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return "User-agent: *\nAllow: /$\nDisallow: /api/\n"
+    return "User-agent: *\nAllow: /$\nAllow: /check$\nAllow: /static/\nDisallow: /api/\n"
 
 
 @app.get("/api/search")

@@ -47,7 +47,8 @@ docker compose exec db psql -U medbuddy -c "CREATE DATABASE interactions"
 .venv/Scripts/python -m uvicorn medbuddy_interactions.api:app --reload
 ```
 
-Open http://localhost:8000. The page uses two endpoints: `GET /api/search?q=` (1–100 characters) and
+Open http://localhost:8000 for the method page (how a check works, with a GitHub link for reporting flaws) and
+http://localhost:8000/check for the checker. The checker uses two endpoints: `GET /api/search?q=` (1–100 characters) and
 `POST /api/check {"product_ids": [...]}` (1–30 IDs; unknown IDs come back as a 404 listing `detail.missing`).
 Interactive API docs are switched off.
 

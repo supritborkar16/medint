@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedInt · Check your medicines for interactions</title>
+<meta name="description" content="Search Indian brands, generics and Ayurvedic products and check them together for documented interactions and repeated ingredients. Prototype, not clinically validated.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#161719">
+<meta property="og:title" content="MedInt · Check your medicines for interactions">
+<meta property="og:description" content="Check your medicines for documented interactions and repeated ingredients. Prototype, not clinically validated.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff5a2e'/%3E%3Cpath d='M7 24V8h4l5 8 5-8h4v16h-4v-9l-5 7-5-7v9z' fill='white'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/site.css">
+<script src="/static/site.js" defer></script>
+<style>
+  .intro { padding: clamp(36px, 5vw, 64px) 0 clamp(28px, 3vw, 40px); }
+  .intro-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--s5) var(--s7); align-items: end; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-2); margin-bottom: var(--s4); }
+  .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); animation: blink 2s ease-in-out infinite; }
+  h1 { margin: 0; font-size: clamp(34px, 4.2vw, 58px); line-height: 1.02; letter-spacing: -.045em; font-weight: 600; text-wrap: balance; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), #ffb08f, var(--accent)); background-size: 200% 100%;
+          -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 6s linear infinite; }
+  @keyframes sheen { to { background-position: -200% 0; } }
+  .intro p { margin: 0; color: var(--text-2); font-size: 16px; max-width: 46ch; }
+  .intro p a { color: var(--link); }
+
+  /* app frame */
+  .checker { padding-bottom: var(--s7); }
+  .app { position: relative; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg);
+         box-shadow: 0 50px 100px -50px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .05); }
+  .app::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+                 background: conic-gradient(from var(--a, 0deg), transparent 0 70%, rgb(255 90 46 / .7) 80%, transparent 90%);
+                 -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+                 animation: orbit 8s linear infinite; }
+  @property --a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  @keyframes orbit { to { --a: 360deg; } }
+  .app-bar { display: flex; align-items: center; gap: var(--s4); padding: 12px var(--s5); border-bottom: 1px solid var(--line);
+             font: 12px/1 var(--mono); color: var(--faint); border-radius: var(--r-lg) var(--r-lg) 0 0; background: rgb(0 0 0 / .18); }
+  .dots { display: flex; gap: 6px; } .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); }
+  .dots i:first-child { background: #ff6b5e; } .dots i:nth-child(2) { background: #ffc857; } .dots i:last-child { background: #5fd29a; }
+  .app-bar .path b { color: var(--text-2); font-weight: 400; }
+  .app-bar .live { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .app-bar .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: ping 2s var(--ease) infinite; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgb(95 210 154 / .55); } 100% { box-shadow: 0 0 0 9px rgb(95 210 154 / 0); } }
+  .app-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .pane { padding: var(--s6); display: grid; gap: var(--s6); align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .pane-meds { border-right: 1px solid var(--line); }
+  @media (min-width: 1101px) { .pane-meds > section { position: sticky; top: 130px; } }
+  section { display: grid; gap: var(--s4); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .head { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; }
+  .num { font: 500 12px/1 var(--mono); color: var(--accent); letter-spacing: .04em; }
+  h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.015em; }
+  .head .aside { margin-left: auto; color: var(--faint); font: 12px/1.4 var(--mono); }
+  .lead { margin: 0; color: var(--text-2); max-width: 64ch; font-size: 14px; }
+  .card { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); }
+
+  /* search */
+  .search { position: relative; }
+  .search::before { content: ""; position: absolute; left: 18px; top: 50%; width: 15px; height: 15px; translate: 0 -50%; pointer-events: none;
+                    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5a9ae' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .search input { width: 100%; padding: 16px 18px 16px 46px; font: inherit; font-size: 16px; color: var(--ink); background: var(--sunken);
+                  border: 1px solid var(--line-2); border-radius: 14px; transition: border-color .25s, box-shadow .35s, background .25s; }
+  .search input::placeholder { color: var(--faint); }
+  .search input:hover { border-color: rgb(255 255 255 / .24); }
+  .search input:focus { outline: none; border-color: var(--accent); background: #17181a; box-shadow: 0 0 0 4px var(--accent-bg), 0 12px 40px -12px rgb(255 90 46 / .45); }
+  .suggest { position: absolute; z-index: 15; left: 0; right: 0; top: calc(100% + 8px); margin: 0; padding: 6px; list-style: none;
+             background: rgb(35 38 41 / .96); backdrop-filter: blur(12px); border: 1px solid var(--line-2); border-radius: 14px;
+             box-shadow: 0 30px 60px rgb(0 0 0 / .55); max-height: 420px; overflow-y: auto; animation: pop .22s var(--ease); transform-origin: top; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+  .suggest li { padding: var(--s3); border-radius: 10px; cursor: pointer; display: grid; gap: 3px; transition: background .15s, transform .15s; }
+  .suggest li[aria-selected="true"], .suggest li[role="option"]:hover { background: rgb(255 255 255 / .06); transform: translateX(3px); }
+  .suggest .note { color: var(--muted); cursor: default; font-size: 13px; padding: var(--s2) var(--s3); }
+  .suggest .note:hover { background: none !important; transform: none !important; }
+  .row { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+  .name { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; letter-spacing: -.01em; }
+  .suggest .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .meta { color: var(--faint); font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
+  .status-line { min-height: 1em; font: 12px/1.4 var(--mono); color: var(--muted); margin: 0; }
+  .status-line.err { color: var(--red); }
+
+  /* examples known to hit a rule */
+  .examples { display: grid; gap: var(--s2); }
+  .examples > span { font: 500 11px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+  .ex-list { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .ex { border: 1px solid var(--line-2); background: rgb(255 255 255 / .03); border-radius: 999px; padding: 7px 14px; font-size: 13px; color: var(--text-2);
+        transition: transform .2s var(--ease), border-color .2s, background .2s, color .2s; }
+  .ex:hover { transform: translateY(-2px); border-color: rgb(255 90 46 / .5); background: var(--accent-bg); color: var(--ink); }
+  .ex:active { transform: translateY(1px) scale(.98); }
+
+  /* medicine list */
+  .meds { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); counter-reset: med; }
+  .med { padding: var(--s3) var(--s4); display: grid; gap: var(--s2); counter-increment: med; transition: border-color .25s, translate .25s var(--ease), background .25s;
+         animation: slidein .5s var(--ease) both; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(-14px) scale(.98); } }
+  .med:hover { border-color: var(--line-2); translate: 0 -2px; background: #26292d; }
+  .med-top { display: flex; gap: var(--s3); align-items: flex-start; justify-content: space-between; }
+  .med-top > div { min-width: 0; display: grid; gap: 2px; }
+  .med-top > div::before { content: counter(med, decimal-leading-zero); font: 11px/1 var(--mono); color: var(--faint); margin-bottom: 4px; }
+  details > summary { cursor: pointer; color: var(--muted); font-size: 13px; list-style: none; width: fit-content; transition: color .2s; }
+  details > summary:hover { color: var(--ink); }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .2s var(--ease); }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details[open] > :not(summary) { animation: rise .35s var(--ease); }
+  .ings { margin: var(--s2) 0 0; padding: 0; list-style: none; display: grid; font-size: 13px; }
+  .ings li { display: flex; justify-content: space-between; gap: var(--s4); padding: 6px 0; border-top: 1px solid var(--line); }
+  .ings span:first-child { text-transform: capitalize; }
+  .ings span:last-child { color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .label-text { margin: var(--s2) 0 0; font-size: 13px; color: var(--muted); }
+  .quiet { border: none; background: none; color: var(--faint); padding: 3px 9px; font: 12px/1.4 var(--mono); border-radius: 999px; transition: color .2s, background .2s; }
+  .quiet:hover { color: var(--red); background: var(--red-bg); }
+  .link { border: none; background: none; color: var(--link); padding: 0; font-size: 14px; }
+  .empty-state { padding: var(--s5); display: grid; gap: var(--s4); color: var(--text-2); border: 1px dashed var(--line-2); background: transparent; }
+  .list-foot { display: flex; justify-content: flex-end; }
+  .list-foot:has(> [hidden]:only-child) { display: none; }
+
+  /* idle results: the outcome guide until a check can run */
+  .idle { display: grid; gap: var(--s5); align-content: start; grid-template-columns: minmax(0, 1fr); }
+  .idle h2 { font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -.03em; line-height: 1.15; max-width: 22ch; }
+  .idle > p { margin: 0; color: var(--text-2); max-width: 52ch; }
+  .legend { display: grid; gap: var(--s2); }
+  .legend div { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); display: grid; grid-template-columns: 150px 1fr; gap: var(--s4); align-items: start;
+                transition: transform .25s var(--ease), border-color .25s; }
+  .legend div:hover { transform: translateX(4px); border-color: var(--line-2); }
+  .legend .chip { justify-self: start; }
+  .legend p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* results */
+  #results { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); }
+  #results > section:not([hidden]) { animation: rise .6s var(--ease) both; }
+  #results > section:nth-of-type(2) { animation-delay: .08s; } #results > section:nth-of-type(3) { animation-delay: .16s; } #results > section:nth-of-type(4) { animation-delay: .24s; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+  .stat { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); display: grid; gap: 6px; transition: transform .25s var(--ease), border-color .25s; }
+  .stat:hover { transform: translateY(-2px); border-color: var(--line-2); }
+  .stat b { font: 500 30px/1 var(--mono); letter-spacing: -.04em; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .stat.alert b { color: var(--red); }
+  .outcome { padding: var(--s5); border-radius: var(--r); display: grid; gap: var(--s2); border: 1px solid transparent; position: relative; overflow: hidden; }
+  .outcome::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .08) 50%, transparent 65%);
+                    transform: translateX(-100%); animation: sweep 1.4s .2s var(--ease) both; pointer-events: none; }
+  @keyframes sweep { to { transform: translateX(100%); } }
+  .outcome strong { font-size: 20px; letter-spacing: -.02em; line-height: 1.2; font-weight: 600; }
+  .outcome.major { background: linear-gradient(135deg, rgb(255 107 129 / .2), rgb(255 107 129 / .07)); color: var(--red); border-color: rgb(255 107 129 / .3); }
+  .outcome.moderate { background: linear-gradient(135deg, rgb(255 200 87 / .18), rgb(255 200 87 / .05)); color: var(--amber); border-color: rgb(255 200 87 / .28); }
+  .outcome.neutral { background: var(--raised); border-color: var(--line-2); }
+  .outcome p { margin: 0; color: var(--text-2); font-size: 14px; max-width: 70ch; }
+  [aria-busy="true"] > section { opacity: .5; transition: opacity .2s; }
+  .checking { display: none; align-items: center; gap: var(--s3); font: 13px/1.4 var(--mono); color: var(--text-2); padding: var(--s4) var(--s5);
+              border-radius: var(--r); border: 1px solid rgb(255 90 46 / .3); background: var(--accent-bg); position: relative; overflow: hidden; }
+  #results[aria-busy="true"] .checking { display: flex; animation: rise .3s var(--ease); }
+  .checking::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 90 46 / .18), transparent);
+                     animation: scanbar 1.2s linear infinite; }
+  @keyframes scanbar { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  .scan { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgb(255 90 46 / .3); border-top-color: var(--accent); animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .findings { display: grid; gap: var(--s3); }
+  .finding { padding: var(--s5); display: grid; gap: var(--s3); position: relative; overflow: hidden; transition: translate .25s var(--ease), border-color .25s, background .25s;
+             animation: rise .55s var(--ease) both; }
+  .finding:nth-child(2) { animation-delay: .07s; } .finding:nth-child(3) { animation-delay: .14s; } .finding:nth-child(n+4) { animation-delay: .21s; }
+  .finding::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--sev, var(--line-2)); }
+  .finding:hover { translate: 0 -2px; border-color: var(--line-2); background: #272a2e; }
+  .finding.major { --sev: var(--red); } .finding.moderate { --sev: var(--amber); } .finding.minor { --sev: var(--grey); }
+  .finding h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; overflow-wrap: anywhere; font-weight: 600; }
+  .finding p { margin: 0; color: var(--text-2); }
+  .finding p strong { color: var(--ink); font-weight: 600; }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: 12px; color: var(--muted); padding-top: var(--s3); border-top: 1px solid var(--line); }
+  .facts b { color: var(--ink); font-weight: 500; }
+  .source { font: 12px/1.6 var(--mono); color: var(--muted); display: grid; gap: 2px; margin-top: var(--s2); }
+  .group { display: grid; gap: var(--s2); grid-template-columns: minmax(0, 1fr); }
+  .group > summary { color: var(--ink); font-size: 14px; font-weight: 600; padding-top: var(--s3); }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font: 500 11px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--faint); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line-2); }
+  td { padding: var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: rgb(255 255 255 / .03); }
+  td:first-child { font-weight: 600; text-transform: capitalize; }
+  td .sub { display: block; }
+  .num-cell { font-family: var(--mono); font-size: 13px; white-space: nowrap; color: var(--amber); }
+  .num-cell .sub { font-family: var(--sans); color: var(--muted); white-space: normal; }
+  #repeated { grid-template-columns: minmax(0, 1fr); }
+  .sources { padding: var(--s5); display: grid; gap: var(--s3); font-size: 14px; color: var(--text-2); }
+  .sources ul { margin: 0; padding-left: 18px; font: 12px/1.7 var(--mono); color: var(--muted); }
+
+  .method-link { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); flex-wrap: wrap; margin-top: var(--s6); padding: var(--s5) var(--s6);
+                 border: 1px solid var(--line); border-radius: var(--r-lg); background: linear-gradient(120deg, rgb(255 90 46 / .08), transparent 60%); }
+  .method-link p { margin: 0; color: var(--text-2); max-width: 60ch; }
+
+  @media (max-width: 1100px) {
+    .app-body, .intro-grid { grid-template-columns: minmax(0, 1fr); }
+    .pane-meds { border-right: none; border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) {
+    .pane { padding: var(--s5) var(--s4); }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .head .aside { margin-left: 0; width: 100%; }
+    .legend div { grid-template-columns: 1fr; gap: var(--s2); }
+    .app-bar .path { display: none; }
+    .finding, .outcome { padding: var(--s4); }
+    #repeated table, #repeated tbody, #repeated tr, #repeated td { display: block; }
+    #repeated thead { display: none; }
+    #repeated tr { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+    #repeated tr:last-child { border-bottom: none; }
+    #repeated td { padding: 2px 0; border: none; }
+    #repeated .num-cell { white-space: normal; margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#q">Skip to medicine search</a>
+<div class="top">
+  <div class="notice" role="note"><div class="wrap"><strong>Prototype · not clinically validated.</strong>
+    Compositions and interaction rules may be incomplete or wrong, and no rule has been reviewed by a pharmacist yet.
+    Check with a pharmacist before changing any medicine.</div></div>
+  <nav class="wrap nav" aria-label="Main">
+    <a class="mark" href="/" aria-label="MedInt home"><i></i>MedInt</a>
+    <ul>
+      <li><a href="/">How it works</a></li>
+      <li><a href="/check" aria-current="page">Checker</a></li>
+    </ul>
+  </nav>
+</div>
+
+<main id="main">
+  <header class="intro glow-ground">
+    <div class="wrap intro-grid" data-enter>
+      <div>
+        <span class="eyebrow">Checker · live</span>
+        <h1>Check your medicines for <em>interactions</em></h1>
+      </div>
+      <p>Add two or more medicines. Every pair is checked against the stored rules, and ingredients you take twice are flagged. <a href="/">How the check works</a>.</p>
+    </div>
+  </header>
+
+  <div class="wrap checker">
+    <div class="app" data-reveal>
+      <div class="app-bar" aria-hidden="true">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="path">medint / <b>check</b></span>
+        <span class="live">connected</span>
+      </div>
+      <div class="app-body">
+        <div class="pane pane-meds">
+          <section aria-labelledby="h-meds">
+            <div class="head"><span class="num">01</span><h2 id="h-meds">Your medicines</h2><span class="aside" id="med-count"></span></div>
+            <div class="search">
+              <input id="q" type="search" autocomplete="off" maxlength="100" aria-label="Search for a medicine"
+                     placeholder="Search a brand or ingredient, e.g. Dolo 650, Combiflam, warfarin"
+                     role="combobox" aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" aria-describedby="search-status">
+              <ul id="suggest" class="suggest" role="listbox" aria-label="Matching medicines" hidden></ul>
+            </div>
+            <p id="search-status" class="status-line" role="status" aria-live="polite"></p>
+            <ul id="meds" class="meds"></ul>
+            <div class="list-foot"><button class="quiet" id="clear" hidden>Remove all</button></div>
+            <div id="empty" class="card empty-state">
+              <span>Add two or more medicines to check them together. Pick the exact product and strength from the list.</span>
+            </div>
+            <div class="examples">
+              <span>Or load an example</span>
+              <div class="ex-list">
+                <button class="ex" data-example="Combiflam|Warf 5|Dolo 650">Combiflam, Warf 5, Dolo 650</button>
+                <button class="ex" data-example="Ecosprin 75|Brufen 400">Ecosprin 75 + Brufen 400</button>
+                <button class="ex" data-example="Thyronorm 50|Ashwagandha Churna">Thyronorm 50 + Ashwagandha</button>
+                <button class="ex" data-example="Thyronorm 50|Shelcal 500">Thyronorm 50 + Shelcal 500</button>
+                <button class="ex" data-example="Clopilet 75|Pan 40">Clopilet 75 + Pan 40</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="pane pane-results">
+          <div id="idle" class="idle">
+            <span class="num">02 · Results</span>
+            <h2>Results appear here once two medicines are in the list</h2>
+            <p>A result is one of three outcomes, and none of them means the combination is safe.</p>
+            <div class="legend">
+              <div><span class="chip major">Interaction found</span><p>A checked source lists this pair, with its severity, what to do and the record it came from.</p></div>
+              <div><span class="chip none">None listed</span><p>No stored rule matched. The rulebook is limited and unreviewed, so this is not proof of safety.</p></div>
+              <div><span class="chip none">Can't assess</span><p>A medicine has no usable ingredient list, so its pairs could not be checked.</p></div>
+            </div>
+          </div>
+
+          <div id="results" aria-live="polite">
+          <div class="checking" aria-hidden="true"><span class="scan"></span>Checking every pair against the rulebook…</div>
+          <section id="s-summary" aria-labelledby="h-summary" hidden>
+            <div class="head"><span class="num">02</span><h2 id="h-summary">Analysis</h2><span class="aside" id="checked-at"></span></div>
+            <div id="outcome" role="status"></div>
+            <div id="stats" class="stats"></div>
+          </section>
+
+          <section id="s-findings" aria-labelledby="h-findings" hidden>
+            <div class="head"><span class="num">03</span><h2 id="h-findings">Interaction findings</h2></div>
+            <div id="findings" class="findings"></div>
+          </section>
+
+          <section id="s-repeated" aria-labelledby="h-repeated" hidden>
+            <div class="head"><span class="num">04</span><h2 id="h-repeated">Repeated ingredients</h2></div>
+            <p class="lead" id="repeated-lead"></p>
+            <div id="repeated" class="card" style="padding: 8px 16px 16px; display: grid; gap: 16px;"></div>
+          </section>
+
+          <section id="s-sources" aria-labelledby="h-sources" hidden>
+            <div class="head"><span class="num">05</span><h2 id="h-sources">Sources and limitations</h2></div>
+            <div id="sources" class="card sources"></div>
+          </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="method-link" data-reveal>
+      <p>Wondering where a finding comes from, or think a rule is wrong? The method page explains every step and takes comments.</p>
+      <a class="btn btn-ghost" href="/">Read how it works <span class="arr">→</span></a>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div><h3>Privacy</h3>
+        <p>Your medicine list is kept only in this browser. It is sent to the MedInt server just to run
+          a search or check and is not saved by MedInt; the hosting provider keeps standard request logs.</p></div>
+      <div><h3>Data</h3>
+        <p>Medicine listings include data collected from online pharmacy pages and may be wrong or out of date.</p></div>
+      <div><h3>What it covers</h3>
+        <p>Pairs of medicines only. Not food, alcohol, health conditions, pregnancy, doses or schedules.</p></div>
+    </div>
+    <div class="legal"><span>© 2026 MedInt. Decision support only: consult a doctor or pharmacist.</span><span>Prototype · not clinically validated</span></div>
+  </div>
+</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;  // only web links go into href
+const KEY = "medint.meds", MAX = 30, TIMEOUT_MS = 15000;
+const validMed = (m) => m && Number.isInteger(m.id) && typeof m.brand_name === "string";
+
+function loadMeds() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(v) ? v.filter(validMed).slice(0, MAX) : [];
+  } catch { return []; }  // corrupt or blocked storage: start empty instead of breaking the page
+}
+let meds = loadMeds();
+let options = [], active = -1, searchSeq = 0, checkSeq = 0, searchCtl = null, checkCtl = null;
+const openIng = new Set();  // medicine ids whose ingredient list is expanded, kept across re-renders
+
+const STATUS = {
+  VERIFIED: ["verified", "Verified composition"],
+  AUTO_MAPPED: ["auto", "Unverified composition"],
+  TEXT_ONLY: ["none", "Ingredients not structured"],
+  UNVERIFIED: ["none", "Composition unavailable"],
+};
+const statusOf = (status, text) => status === "UNVERIFIED" && text ? "TEXT_ONLY" : status;
+const chip = (status, text) => { const [c, t] = STATUS[statusOf(status, text)] || STATUS.UNVERIFIED; return `<span class="chip ${c}">${t}</span>`; };
+const fmt = (a, u) => a == null ? "" : `${+a} ${u ?? ""}`.trim();
+const ingList = (p) => p.ingredients.map((i) => ({name: i.name, dose: fmt(i.amount, i.unit)}));
+const describe = (p) => [p.strength_text, p.dosage_form, p.manufacturer].filter(Boolean).join(" · ");
+const say = (msg, isErr = false) => { const el = $("#search-status"); el.textContent = msg || ""; el.classList.toggle("err", isErr); };
+
+// fetch with a timeout and a readable message for every failure (server errors are not "connection" errors)
+async function api(path, opts = {}, ctl) {
+  const timer = setTimeout(() => ctl.abort("timeout"), TIMEOUT_MS);
+  try {
+    const r = await fetch(path, {...opts, signal: ctl.signal});
+    const body = await r.json().catch(() => null);
+    if (!r.ok) {
+      const detail = body?.detail;
+      const err = new Error(r.status === 422 ? "That request was too long or too large. Shorten the search or the list."
+        : r.status >= 500 ? "The server had a problem. Try again in a moment."
+        : detail?.message || "The request failed.");
+      err.status = r.status; err.detail = detail; throw err;
+    }
+    return body;
+  } catch (e) {
+    if (e.status) throw e;
+    if (ctl.signal.aborted) { const err = new Error(ctl.signal.reason === "timeout" ? "The server took too long to answer. Try again." : "cancelled"); err.cancelled = ctl.signal.reason !== "timeout"; throw err; }
+    throw new Error("Can't reach MedInt. Check your internet connection.");
+  } finally { clearTimeout(timer); }
+}
+
+// ---------- search ----------
+let timer;
+$("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(runSearch, 150); });
+$("#q").addEventListener("keydown", (e) => {
+  if ($("#suggest").hidden || !options.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+    paintSuggest();
+  } else if (e.key === "Enter" && options[active]) { e.preventDefault(); add(options[active]); }
+  else if (e.key === "Escape") closeSuggest();
+});
+document.addEventListener("click", (e) => { if (!e.target.closest(".search")) closeSuggest(); });
+
+async function search(q) {
+  searchCtl?.abort(); searchCtl = new AbortController();
+  return api("/api/search?q=" + encodeURIComponent(q), {}, searchCtl);
+}
+
+async function runSearch() {
+  const q = $("#q").value.trim();
+  if (q.length < 2) { searchCtl?.abort(); say(""); return closeSuggest(); }
+  const seq = ++searchSeq;
+  $("#suggest").setAttribute("aria-busy", "true");
+  try {
+    const data = await search(q);
+    if (seq !== searchSeq || $("#q").value.trim() !== q) return;  // stale: the box changed meanwhile
+    options = data;
+    // Exact matches pre-select the first row; fuzzy guesses make the user choose with arrows or a click.
+    active = data.length && data[0].match_type === "exact" ? 0 : -1;
+    say(data.length ? `${data.length} result${data.length > 1 ? "s" : ""}${data[0].match_type === "exact" ? "" : ", closest matches only"}` : "No match");
+    paintSuggest();
+  } catch (e) {
+    if (e.cancelled || seq !== searchSeq) return;
+    options = []; say(e.message, true); paintSuggest(e.message);
+  } finally { if (seq === searchSeq) $("#suggest").removeAttribute("aria-busy"); }
+}
+
+function paintSuggest(message) {
+  const ul = $("#suggest");
+  const fuzzy = options.length && options[0].match_type !== "exact";
+  ul.innerHTML = (fuzzy ? `<li class="note" role="presentation">No exact match. Closest-looking products, check the name carefully:</li>` : "")
+    + (options.length ? options.map((p, i) => {
+    const ings = ingList(p).map((x) => x.name + (x.dose ? ` ${x.dose}` : "")).join(" + ") || p.composition_text || "";
+    return `<li role="option" id="opt${i}" data-i="${i}" aria-selected="${i === active}">
+      <div class="row"><span class="name">${esc(p.brand_name)}</span>${chip(p.verification_status, p.composition_text)}</div>
+      <span class="sub">${esc(ings.length > 180 ? ings.slice(0, 177) + "…" : ings) || "No ingredient list"}</span>
+      ${describe(p) ? `<span class="meta">${esc(describe(p))}</span>` : ""}
+    </li>`;
+  }).join("") : `<li class="note" role="option" aria-disabled="true">${esc(message || "No match in the catalogue. Try the generic name.")}</li>`);
+  ul.hidden = false;
+  $("#q").setAttribute("aria-expanded", "true");
+  if (active >= 0) $("#q").setAttribute("aria-activedescendant", "opt" + active); else $("#q").removeAttribute("aria-activedescendant");
+  ul.querySelectorAll("[data-i]").forEach((li) => li.addEventListener("click", () => add(options[+li.dataset.i])));
+  ul.querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest"});
+}
+
+function closeSuggest() {
+  $("#suggest").hidden = true; options = []; active = -1;
+  $("#q").setAttribute("aria-expanded", "false");
+  $("#q").removeAttribute("aria-activedescendant");
+}
+
+// ---------- medicine list ----------
+function add(p, focus = true) {
+  if (meds.some((m) => m.id === p.id)) { say(`${p.brand_name} is already in your list.`); }
+  else if (meds.length >= MAX) { say(`You can check up to ${MAX} medicines at a time.`, true); return; }
+  else {
+    meds.push({id: p.id, brand_name: p.brand_name, status: p.verification_status, ings: ingList(p),
+               text: (p.composition_text || "").slice(0, 600), sub: describe(p)});
+    say(`Added ${p.brand_name}.`);
+  }
+  $("#q").value = ""; closeSuggest(); if (focus) $("#q").focus(); changed();
+}
+function remove(id) { meds = meds.filter((m) => m.id !== id); openIng.delete(id); changed(); $("#q").focus(); }
+$("#clear").addEventListener("click", () => { meds = []; openIng.clear(); changed(); say("Removed all medicines."); $("#q").focus(); });
+
+document.querySelectorAll("[data-example]").forEach((b) => b.addEventListener("click", async () => {
+  say("Loading the example…");
+  try {
+    for (const q of b.dataset.example.split("|")) {
+      const [top] = await search(q);
+      if (top) add(top, false);
+    }
+  } catch (e) { say("Couldn't load the example: " + e.message, true); }  // the button stays usable
+}));
+
+// another tab changed the list: take its version instead of overwriting it later
+window.addEventListener("storage", (e) => { if (e.key === KEY) { meds = loadMeds(); render(); runCheck(); } });
+
+function render() {
+  $("#meds").innerHTML = meds.map((m) => `
+    <li class="card med">
+      <div class="med-top">
+        <div><span class="name">${esc(m.brand_name)}</span>${m.sub ? `<span class="meta">${esc(m.sub)}</span>` : ""}</div>
+        <button class="quiet" data-id="${m.id}" aria-label="Remove ${esc(m.brand_name)}">Remove</button>
+      </div>
+      <div class="row">${chip(m.status, m.text)}</div>
+      ${m.ings?.length || m.text ? `<details data-med="${m.id}" ${openIng.has(m.id) ? "open" : ""}>
+        <summary>${m.ings?.length ? `Ingredients (${m.ings.length})` : "Label text"}</summary>
+        ${m.ings?.length ? `<ul class="ings">${m.ings.map((i) => `<li><span>${esc(i.name)}</span><span>${esc(i.dose || "amount not listed")}</span></li>`).join("")}</ul>` : ""}
+        ${m.text && m.status !== "VERIFIED" ? `<p class="label-text">As listed online: ${esc(m.text)}</p>` : ""}
+      </details>` : ""}
+    </li>`).join("");
+  $("#meds").querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => remove(+b.dataset.id)));
+  $("#meds").querySelectorAll("details[data-med]").forEach((d) => d.addEventListener("toggle", () => {
+    d.open ? openIng.add(+d.dataset.med) : openIng.delete(+d.dataset.med);
+  }));
+  $("#empty").hidden = meds.length > 0;
+  $("#idle").hidden = meds.length >= 2;  // the results pane shows the outcome guide until a check can run
+  $("#clear").hidden = meds.length < 2;
+  $("#med-count").textContent = meds.length ? `${meds.length} medicine${meds.length > 1 ? "s" : ""}` : "";
+}
+
+function changed() {
+  try { localStorage.setItem(KEY, JSON.stringify(meds)); } catch {}
+  render();
+  runCheck();
+}
+
+// ---------- check ----------
+const SECTIONS = ["#s-summary", "#s-findings", "#s-repeated", "#s-sources"];
+async function runCheck() {
+  const seq = ++checkSeq;
+  checkCtl?.abort();
+  if (meds.length < 2) { SECTIONS.forEach((s) => $(s).hidden = true); return; }
+  checkCtl = new AbortController();
+  $("#results").setAttribute("aria-busy", "true");
+  try {
+    const data = await api("/api/check", {method: "POST", headers: {"Content-Type": "application/json"},
+                                         body: JSON.stringify({product_ids: meds.map((m) => m.id)})}, checkCtl);
+    if (seq === checkSeq) paint(data);
+  } catch (e) {
+    if (e.cancelled || seq !== checkSeq) return;
+    if (e.status === 404 && Array.isArray(e.detail?.missing)) {  // drop only the medicines that are gone
+      const gone = meds.filter((m) => e.detail.missing.includes(m.id)).map((m) => m.brand_name);
+      meds = meds.filter((m) => !e.detail.missing.includes(m.id));
+      say(`Removed ${gone.join(", ")}: no longer in the catalogue.`, true);
+      changed(); return;
+    }
+    SECTIONS.forEach((s) => $(s).hidden = true);  // never leave an old result on screen after a failed check
+    $("#s-summary").hidden = false;
+    $("#checked-at").textContent = "";
+    $("#stats").innerHTML = "";
+    $("#outcome").innerHTML = `<div class="outcome major"><strong>The check did not run</strong><p>${esc(e.message)}</p></div>`;
+  } finally { if (seq === checkSeq) $("#results").removeAttribute("aria-busy"); }
+}
+
+const EVIDENCE = {established: "Established", probable: "Probable", theoretical: "Theoretical", case_report: "Case reports",
+                  limited: "Limited", expert_consensus: "Expert consensus"};
+const cap = (s) => s ? s[0].toUpperCase() + s.slice(1).replace(/_/g, " ") : "Not given";
+
+function paint(d) {
+  const n = d.checked_products.length, possible = n * (n - 1) / 2;
+  const foundPairs = new Set(d.interactions.map((f) => [f.a.product_id, f.b.product_id].sort().join("-")));
+  const notAssessed = possible - d.pairs_checked;
+  const top = d.interactions[0]?.severity;  // findings arrive sorted most severe first
+  const unreviewed = d.interactions.some((f) => f.source.review_status !== "REVIEWED");
+  const unverified = d.interactions.some((f) => !f.composition_verified);
+
+  // 02 analysis
+  $("#s-summary").hidden = false;
+  $("#checked-at").textContent = "Checked at " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const caveats = [unreviewed && "None of these rules has been reviewed by a pharmacist yet.",
+                   unverified && "Some findings rely on ingredients matched automatically from online listings."].filter(Boolean).join(" ");
+  const outcome = {
+    INTERACTION_FOUND: [top === "major" ? "major" : top === "moderate" ? "moderate" : "neutral",
+      `Possible interaction listed${top ? ` (${top === "unknown" ? "severity not given" : top})` : ""}`,
+      `The checked sources list ${d.interactions.length} finding${d.interactions.length > 1 ? "s" : ""} for these medicines. ${caveats} Talk to your pharmacist or doctor before changing anything.`],
+    NO_INTERACTION_FOUND_IN_CHECKED_SOURCES: ["neutral", "No interaction listed in the checked sources",
+      "This does not mean the combination is safe. The rulebook is small and has not been clinically reviewed, so it may not cover these medicines."],
+    UNABLE_TO_ASSESS: ["neutral", "Not enough information to assess",
+      "Some medicines have no usable ingredient list, so their pairs could not be checked."],
+  }[d.outcome];
+  $("#outcome").innerHTML = `<div class="outcome ${outcome[0]}"><strong>${outcome[1]}</strong><p>${outcome[2]}</p></div>`;
+  const stat = (v, label, alert) => `<div class="stat${alert && v ? " alert" : ""}"><b>${v}</b><span>${label}</span></div>`;
+  $("#stats").innerHTML = stat(n, "Medicines") + stat(possible, "Medicine pairs") + stat(d.pairs_checked, "Pairs checked")
+    + stat(foundPairs.size, "Pairs with findings", true) + stat(notAssessed, "Pairs not assessable")
+    + stat(d.duplicates.length, "Repeated ingredients");
+
+  // 03 findings
+  $("#s-findings").hidden = false;
+  $("#findings").innerHTML = d.interactions.length ? d.interactions.map((f) => {
+    const s = f.source, url = safeUrl(s.citation_url);
+    return `<article class="card finding ${esc(f.severity)}">
+      <div class="row"><span class="chip ${esc(f.severity)}">${esc(f.severity === "unknown" ? "Severity not given" : cap(f.severity))}</span>
+        ${f.composition_verified ? "" : `<span class="chip auto">Unverified composition</span>`}
+        <span class="meta">${f.matched_on.map((m) => esc(m.name) + (m.type === "class" ? " (drug family)" : "")).join(" + ")}</span></div>
+      <h3>${esc(f.a.brand_name)} + ${esc(f.b.brand_name)}</h3>
+      <span class="sub">${esc(f.a.ingredient)} with ${esc(f.b.ingredient)}</span>
+      ${f.mechanism ? `<p>${esc(f.mechanism)}</p>` : ""}
+      ${f.management ? `<p><strong>What to do:</strong> ${esc(f.management)}</p>` : ""}
+      <div class="facts"><span>Evidence: <b>${esc(EVIDENCE[f.evidence_level] || cap(f.evidence_level))}</b></span>
+        <span>Relevance: <b>${esc(cap(f.clinical_relevance))}</b></span>
+        <span>Medicine match: <b>${f.composition_verified ? "Verified compositions" : "Auto-matched from a listing, check the pack"}</b></span></div>
+      <details><summary>Source and review status</summary><div class="source">
+        <span>${s.citation_text ? esc(s.citation_text) : `Hand-written starter rule (${esc(s.source)}), no published citation recorded`}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.pmid ? "PMID " + s.pmid : "open source")}</a>` : ""}</span>
+        <span>Record ${esc(s.source_record_id)} · dataset ${esc(s.dataset_version)}</span>
+        <span>${s.review_status === "REVIEWED" ? `Reviewed by ${esc(s.reviewed_by)} on ${esc(s.reviewed_on)}` : "Not yet reviewed by a pharmacist"}</span>
+      </div></details>
+    </article>`;
+  }).join("") : `<div class="card outcome neutral"><strong>No findings</strong>
+      <p>${d.pairs_checked ? `None of the ${d.pairs_checked} checked pair${d.pairs_checked > 1 ? "s" : ""} matched a stored rule.` : "No pairs could be checked."} That is not proof of safety.</p></div>`;
+
+  // 04 repeated ingredients
+  $("#s-repeated").hidden = !d.duplicates.length;
+  if (d.duplicates.length) {
+    $("#repeated-lead").textContent = `${d.duplicates.length} ingredient${d.duplicates.length > 1 ? "s appear" : " appears"} in more than one of your medicines. `
+      + "A repeat is not automatically harmful; it matters most for active medicines. "
+      + "Totals add up the listed strengths only. MedInt does not know how many units you take or when.";
+    const groups = [["medicine", "Active medicines"], ["supplement", "Vitamins and minerals"]]
+      .map(([kind, label]) => [label, d.duplicates.filter((x) => x.kind === kind)]).filter(([, rows]) => rows.length);
+    $("#repeated").innerHTML = groups.map(([label, rows], gi) => `
+      <details class="group" ${gi === 0 || rows.length <= 3 ? "open" : ""}>
+        <summary>${label} (${rows.length})</summary>
+        <div class="tablewrap"><table>
+          <thead><tr><th scope="col">Ingredient</th><th scope="col">Found in</th><th scope="col">Listed strengths add up to</th></tr></thead>
+          <tbody>${rows.map((x) => `<tr>
+            <td>${esc(x.ingredient)}</td>
+            <td>${x.products.map((p) => `<span class="sub">${esc(p.brand_name)}${p.amount != null ? ` · ${esc(fmt(p.amount, p.unit))}` : ""}</span>`).join("")}</td>
+            <td class="num-cell">${x.total_per_dose ? esc(fmt(x.total_per_dose.amount, x.total_per_dose.unit)) + " if taken together"
+              : `<span class="sub">Not added up: amounts missing or forms differ</span>`}</td>
+          </tr>`).join("")}</tbody>
+        </table></div>
+      </details>`).join("");
+  }
+
+  // 05 sources
+  $("#s-sources").hidden = false;
+  const unverifiedMeds = meds.filter((m) => m.status !== "VERIFIED").length;
+  $("#sources").innerHTML = `
+    <span>Interaction rules checked (none reviewed by a pharmacist yet):</span>
+    <ul>${d.checked_sources.map((s) => `<li>${esc(s.source)} · version ${esc(s.version)}</li>`).join("")}</ul>
+    ${unverifiedMeds ? `<span>${unverifiedMeds} of your medicines use a composition taken from an online listing and matched automatically. Check the ingredients against the pack.</span>` : ""}
+    ${d.unable_to_assess.length ? `<span>Could not check: ${d.unable_to_assess.map((u) => `${esc(u.brand_name)} (${esc(u.reason)})`).join("; ")}</span>` : ""}
+    <span>MedInt checks pairs of medicines only. It does not cover food, alcohol, health conditions, pregnancy, doses or schedules.</span>
+    <span>${esc(d.disclaimer)}</span>`;
+}
+
+render();
+runCheck();
+</script>
+</body>
+</html>
