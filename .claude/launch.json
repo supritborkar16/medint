@@ -4,8 +4,26 @@
     {
       "name": "medint-web",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "medbuddy_interactions.api:app", "--port", "8000"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "medbuddy_interactions.api:app",
+        "--port",
+        "8000"
+      ],
       "port": 8000
+    },
+    {
+      "name": "redesign-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8013",
+        "-d",
+        ".claude/worktrees/site-redesign-taste-skill-3e1b6f/medbuddy_interactions"
+      ],
+      "port": 8013
     }
   ]
 }
