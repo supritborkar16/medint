@@ -577,11 +577,15 @@ function paint(d) {
 
   // 03 findings
   $("#s-findings").hidden = false;
-  $("#findings").innerHTML = d.interactions.length ? d.interactions.map((f) => {
+  // Alert tiers (alerts.py): serious findings are shown first and open; the rest sit in a quieter list below.
+  const pairKey = (f) => [f.a.product_id, f.b.product_id].sort().join("-");
+  const disagree = new Set((d.pairs || []).filter((p) => p.sources_disagree).map((p) => p.product_ids.join("-")));
+  const card = (f) => {
     const s = f.source, url = safeUrl(s.citation_url);
     return `<article class="card finding ${esc(f.severity)}">
       <div class="row"><span class="chip ${esc(f.severity)}">${esc(f.severity === "unknown" ? "Severity not given" : cap(f.severity))}</span>
         ${f.composition_verified ? "" : `<span class="chip auto">Unverified composition</span>`}
+        ${disagree.has(pairKey(f)) ? `<span class="chip auto">Sources disagree on severity</span>` : ""}
         <span class="meta">${f.matched_on.map((m) => esc(m.name) + (m.type === "class" ? " (drug family)" : "")).join(" + ")}</span></div>
       <h3>${esc(f.a.brand_name)} + ${esc(f.b.brand_name)}</h3>
       <span class="sub">${esc(f.a.ingredient)} with ${esc(f.b.ingredient)}</span>
@@ -596,7 +600,15 @@ function paint(d) {
         <span>${s.review_status === "REVIEWED" ? `Reviewed by ${esc(s.reviewed_by)} on ${esc(s.reviewed_on)}` : "Not yet reviewed by a pharmacist"}</span>
       </div></details>
     </article>`;
-  }).join("") : `<div class="card outcome neutral"><strong>No findings</strong>
+  };
+  const serious = d.interactions.filter((f) => (f.alert_tier || (f.severity === "major" ? "serious" : "")) === "serious");
+  const quieter = d.interactions.filter((f) => !serious.includes(f));
+  const disagreeNote = disagree.size ? `<p class="sub">Where sources rate the same pair differently, the most cautious rating comes first. Ask your pharmacist which applies to you.</p>` : "";
+  $("#findings").innerHTML = d.interactions.length ? disagreeNote + serious.map(card).join("") + (quieter.length
+    ? `<details class="group" ${serious.length ? "" : "open"}>
+        <summary>${serious.length ? "Less serious findings" : "Findings"} (${quieter.length})</summary>
+        ${quieter.map(card).join("")}
+      </details>` : "") : `<div class="card outcome neutral"><strong>No findings</strong>
       <p>${d.pairs_checked ? `None of the ${d.pairs_checked} checked pair${d.pairs_checked > 1 ? "s" : ""} matched a stored rule.` : "No pairs could be checked."} That is not proof of safety.</p></div>`;
 
   // 04 repeated ingredients

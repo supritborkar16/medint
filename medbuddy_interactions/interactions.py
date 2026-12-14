@@ -8,6 +8,7 @@ from itertools import combinations
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, selectinload
 
+from .alerts import group_by_pair, tier
 from .models import AUTO_MAPPED, VERIFIED, DatasetVersion, DrugClass, Ingredient, InteractionRule, Product
 
 FOUND = "INTERACTION_FOUND"
@@ -105,7 +106,7 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
                                ((r.subject_a_type, r.subject_a_id), (r.subject_b_type, r.subject_b_id))],
                 # False when either product's ingredients were auto-matched from a listing, not checked by a person.
                 "composition_verified": p.verification_status == VERIFIED and q.verification_status == VERIFIED,
-                "severity": r.severity, "evidence_level": r.evidence_level,
+                "severity": r.severity, "alert_tier": tier(r.severity), "evidence_level": r.evidence_level,
                 "clinical_relevance": r.clinical_relevance, "mechanism": r.mechanism, "management": r.management,
                 "source": {"source": r.source, "source_record_id": r.source_record_id,
                            "dataset_version": r.dataset_version.version, "review_status": r.review_status,
@@ -123,6 +124,9 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
         "new_product_id": new.id if new else None,
         "pairs_checked": len(pairs),
         "interactions": interactions,
+        # One entry per medicine pair, most cautious severity across sources; the page shows "serious" pairs loudly
+        # and the rest in a quieter list (alerts.py).
+        "pairs": group_by_pair(interactions),
         "duplicates": duplicates,
         "unable_to_assess": [{"product_id": p.id, "brand_name": p.brand_name,
                               "reason": "No ingredient data." if p.verification_status in (VERIFIED, AUTO_MAPPED)
