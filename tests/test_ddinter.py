@@ -15,7 +15,7 @@ HEADER = "DDInterID_A,Drug_A,DDInterID_B,Drug_B,Level\n"
 
 def write(tmp_path, body, name="ddinter_downloads_code_A.csv"):
     d = tmp_path / "raw"
-    d.mkdir(exist_ok=True)
+    d.mkdir(parents=True, exist_ok=True)
     (d / name).write_text(HEADER + body, encoding="utf-8")
     return d
 
@@ -38,7 +38,7 @@ def test_suggest_then_import(tmp_path, db, cleanup):
     assert ddinter.import_rules(db, raw, "test", mapping)["imported"] == 0
     mapping.write_text(mapping.read_text().replace(",no", ",yes"))
     stats = ddinter.import_rules(db, raw, "test", mapping)
-    assert stats == {"imported": 1, "skipped_unlinked": 1, "skipped_existing": 0, "skipped_self": 0,
+    assert stats == {"imported": 1, "updated": 0, "skipped_unlinked": 1, "skipped_existing": 0, "skipped_self": 0,
                      "conflicting_levels": 1}
     assert ddinter.import_rules(db, raw, "test", mapping)["skipped_existing"] == 1  # idempotent
 
@@ -59,3 +59,25 @@ def test_rejects_unexpected_header(tmp_path, db):
     (d / "x.csv").write_text("a,b\n1,2\n")
     with pytest.raises(SystemExit, match="unexpected header"):
         list(ddinter.read_rows(d))
+
+
+def test_newer_version_upgrades_the_stored_pair(tmp_path, db, cleanup):
+    mapping = tmp_path / "map.csv"
+    mapping.write_text("ddinter_id,ddinter_name,ingredient,verified\n"
+                       "DDInter1,Telmisartan,telmisartan,yes\nDDInter2,Amlodipine,amlodipine,yes\n")
+    ddinter.import_rules(db, write(tmp_path, "DDInter1,Telmisartan,DDInter2,Amlodipine,Minor\n"), "1.0-test", mapping)
+    raw2 = write(tmp_path / "v2", "DDInter1,Telmisartan,DDInter2,Amlodipine,Moderate\n")
+    assert ddinter.import_rules(db, raw2, "2.0-test", mapping)["updated"] == 1
+    (rule,) = db.scalars(select(InteractionRule).filter_by(source="DDINTER")).all()
+    assert rule.severity == "moderate" and rule.dataset_version.version == "2.0-test"
+    assert "DDInter 2.0" in rule.citation_text and rule.citation_url == "https://ddinter2.scbdd.com/"
+
+
+def test_rows_from_api():  # no database needed
+    rows = ddinter.rows_from_api("DDInter1951", "Warfarin", [
+        {"drug_id": "DDInter900", "drug_name": "Ibuprofen ", "level": 3},
+        {"drug_id": "DDInter9", "drug_name": "Acalabrutinib", "level": 0}])
+    assert rows == [["DDInter1951", "Warfarin", "DDInter900", "Ibuprofen", "Major"],
+                    ["DDInter1951", "Warfarin", "DDInter9", "Acalabrutinib", "Unknown"]]
+    with pytest.raises(SystemExit, match="unexpected"):
+        ddinter.rows_from_api("DDInter1951", "Warfarin", [{"drug_id": "DDInter900", "drug_name": "X", "level": 7}])

@@ -140,3 +140,21 @@ DDInter1946,Voriconazole,voriconazole,yes
 DDInter1951,Warfarin,warfarin,yes
 DDInter1962,Zileuton,zileuton,yes
 DDInter1969,Zolmitriptan,zolmitriptan,yes
+DDInter1119,Magnesium oxide,magnesium,no
+DDInter1136,Mecobalamin,vitamin b12,no
+DDInter124,Ascorbic acid,vitamin c,no
+DDInter1286,Niacin,niacinamide,no
+DDInter1289,Nicotinamide,niacinamide,no
+DDInter1654,Selenium,selenium,no
+DDInter1941,Vitamin A,vitamin a,no
+DDInter1943,Vitamin E,vitamin e,no
+DDInter2120,Fenugreek,methika,no
+DDInter2184,Cinnamon,tvak,no
+DDInter271,Calcium carbonate,calcium,no
+DDInter367,Cholecalciferol,vitamin d3,no
+DDInter374,Chromium picolinate,chromium,no
+DDInter451,Cyanocobalamin,vitamin b12,no
+DDInter725,Ferrous fumarate,iron,no
+DDInter771,Folic acid,folic acid,no
+DDInter820,Ginseng,ginseng,no
+DDInter975,Iron,iron,no

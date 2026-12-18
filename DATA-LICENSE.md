@@ -12,7 +12,9 @@ The MIT licence covers the **code** only. The data has its own terms:
     Attribution-NonCommercial-ShareAlike 4.0 International license." It may be used here while MedInt stays
     non-commercial, with credit and share-alike, and not in a paid product. Credit for 2.0: Tian Y, et al. DDInter 2.0:
     an enhanced drug interaction resource with expanded data coverage, new interaction types, and improved user
-    interface. *Nucleic Acids Res.* 2025;53(D1):D1356–D1362. The importer was written for the 1.0 CSV files.
+    interface. *Nucleic Acids Res.* 2025;53(D1):D1356–D1362. Its download page serves CSVs byte-identical to the 1.0 files (checked 19 Dec 2026), so the 2.0 pairs
+    and levels are fetched per mapped drug from the site (`ddinter fetch2`). Only pair, severity and DDInter IDs are
+    stored; the site's interaction and management text is not copied. Rules imported as version 2.x cite DDInter 2.0.
 - **`data/ddinter_mapping.csv`** maps DDInter drug IDs to this project's ingredients. It was written by hand, and a
   row is used only when `verified=yes`. It is derived from DDInter, so it is shared under CC BY-NC-SA 4.0 as well.
 - **Must-alert pairs** (`must_alert.py`) come from Phansalkar S, et al. *J Am Med Inform Assoc.* 2012;19(5):735–743

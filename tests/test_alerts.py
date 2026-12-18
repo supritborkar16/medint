@@ -1,5 +1,5 @@
 """Alert tiers and pair grouping. Pure functions, so these tests need no database."""
-from medbuddy_interactions.alerts import group_by_pair, most_cautious, tier
+from medbuddy_interactions.alerts import group_by_pair, most_cautious, product_warnings, tier
 
 
 def _f(a, b, sev):
@@ -31,3 +31,16 @@ def test_pair_takes_most_cautious_and_flags_disagreement():
 def test_unknown_severity_is_not_a_disagreement():
     (p,) = group_by_pair([_f(1, 2, "moderate"), _f(1, 2, "unknown")])
     assert p["severity"] == "moderate" and p["sources_disagree"] is False
+
+
+def _p(i, brand, *ingredients):
+    return {"product_id": i, "brand_name": brand, "ingredients": list(ingredients)}
+
+
+def test_product_warnings():
+    trikatu = _p(1, "Trikatu Churna", "shunthi", "maricha", "pippali")
+    assert product_warnings([trikatu]) == []  # piperine matters only with another medicine
+    ws = product_warnings([trikatu, _p(2, "Warf 5", "warfarin"), _p(3, "Swarna Bhasma", "gold")])
+    assert [(w["product_id"], w["kind"]) for w in ws] == [(1, "bioenhancer"), (3, "heavy_metal")]
+    assert all(w["alert_tier"] == "info" and w["pmid"] for w in ws)
+    assert product_warnings([_p(4, "Rasayana Churna", "amalaki"), _p(5, "Dolo 650", "paracetamol")]) == []

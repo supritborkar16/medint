@@ -43,7 +43,7 @@ It never says "safe". Every check ends in one of three outcomes:
 - **Graphite and ember.** Warm near-black `#141013`, safety orange `#ff5a2e` where you act, rose for major, yellow for moderate. Geist and Geist Mono.
 - **A live grain gradient.** The hero, the checker header and the closing panel share one small WebGL shader that the cursor can stir. Without WebGL it falls back to a CSS gradient.
 - **A check you can watch.** The hero tree runs a real check row by row, and its connectors are drawn from layout positions, so they stay attached to the boxes.
-- **No AI in the loop.** Every warning comes from a stored record, never from a language model.
+- **No AI in the loop.** We don't let AI decide what is dangerous: every warning comes from a stored record, never from a language model.
 - **Locked down.** A strict Content Security Policy, local scripts only, no cookies and no analytics.
 
 ## Run it locally
@@ -93,7 +93,8 @@ tests/                         pytest suite (needs PostgreSQL)
 
 ## Data
 
-- **DDInter:** download the CSVs from https://ddinter.scbdd.com/ into `data/raw/ddinter/`. Then run `python -m medbuddy_interactions.ddinter suggest data/raw/ddinter`, hand-check `data/ddinter_mapping.csv`, and import it with `python -m medbuddy_interactions.ddinter import data/raw/ddinter --version <version>`.
+- **DDInter 2.0:** `python -m medbuddy_interactions.ddinter fetch2 data/raw/ddinter2-api` fetches the 2.0 pairs for every verified drug in the mapping (the site's own CSV download is still the 1.0 data), then `ddinter import data/raw/ddinter2-api --version 2.0-<date>` upgrades the stored DDInter rules.
+- **DDInter 1.0:** download the CSVs from https://ddinter.scbdd.com/ into `data/raw/ddinter/`. Then run `python -m medbuddy_interactions.ddinter suggest data/raw/ddinter`, hand-check `data/ddinter_mapping.csv`, and import it with `python -m medbuddy_interactions.ddinter import data/raw/ddinter --version <version>`.
 - **Catalogue:** `python -m medbuddy_interactions.import_1mg "<folder>"`, then `import_1mg relink` after changing the parser or name matching. The rows were scraped against the source site's terms. Each one carries `source = 'TATA_1MG_SCRAPE'`, and `DELETE FROM product WHERE source = 'TATA_1MG_SCRAPE';` removes them all.
 
 Read [DATA-LICENSE.md](DATA-LICENSE.md) before you use or share any data. DDInter is CC BY-NC-SA 4.0.

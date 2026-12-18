@@ -8,7 +8,7 @@ from itertools import combinations
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, selectinload
 
-from .alerts import group_by_pair, tier
+from .alerts import group_by_pair, product_warnings, tier
 from .models import AUTO_MAPPED, VERIFIED, DatasetVersion, DrugClass, Ingredient, InteractionRule, Product
 
 FOUND = "INTERACTION_FOUND"
@@ -128,6 +128,10 @@ def check_interactions(db: Session, products: list[Product], new: Product | None
         # and the rest in a quieter list (alerts.py).
         "pairs": group_by_pair(interactions),
         "duplicates": duplicates,
+        # Notes about a product itself (herbo-mineral, piperine): not interactions, so the outcome ignores them.
+        "product_warnings": product_warnings([
+            {"product_id": p.id, "brand_name": p.brand_name,
+             "ingredients": [base_ings[b].canonical_name for b in bases[p.id]]} for p in ok]),
         "unable_to_assess": [{"product_id": p.id, "brand_name": p.brand_name,
                               "reason": "No ingredient data." if p.verification_status in (VERIFIED, AUTO_MAPPED)
                               else "Unverified product: composition entered by you, waiting for review."

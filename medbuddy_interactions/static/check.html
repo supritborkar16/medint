@@ -610,6 +610,16 @@ function paint(d) {
         ${quieter.map(card).join("")}
       </details>` : "") : `<div class="card outcome neutral"><strong>No findings</strong>
       <p>${d.pairs_checked ? `None of the ${d.pairs_checked} checked pair${d.pairs_checked > 1 ? "s" : ""} matched a stored rule.` : "No pairs could be checked."} That is not proof of safety.</p></div>`;
+  // Notes about a single product (alerts.py product_warnings): shown under the findings, never as an interaction.
+  $("#findings").innerHTML += (d.product_warnings || []).map((w) => {
+    const url = safeUrl(w.citation_url);
+    return `<article class="card finding minor">
+      <div class="row"><span class="chip minor">Product note</span></div>
+      <h3>${esc(w.brand_name)}</h3>
+      <p>${esc(w.text)}</p>
+      <div class="source"><span>${esc(w.citation_text)}${url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">PMID ${esc(w.pmid)}</a>` : ""}</span></div>
+    </article>`;
+  }).join("");
 
   // 04 repeated ingredients
   $("#s-repeated").hidden = !d.duplicates.length;
