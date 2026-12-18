@@ -292,6 +292,17 @@ FORMULATIONS = [
 
 C, I = "class", "ingredient"
 # (subject_a, subject_b, severity, evidence, relevance, mechanism, management)
+# Published sources for seed rules (PubMed notes, 13 Dec 2026). Abstract-level evidence; the rule stays UNREVIEWED.
+ASHWAGANDHA_REVIEW = {
+    "citation_text": "Tandon N, Yadav SS. Safety and clinical effectiveness of Withania somnifera (Linn.) Dunal root in "
+                     "human ailments. J Ethnopharmacol. 2020;255:112768. Systematic review; the CNS and thyroid "
+                     "effects come from some pre-clinical studies.",
+    "citation_url": "https://pubmed.ncbi.nlm.nih.gov/32201301/", "pmid": "32201301"}
+WARFARIN_HERB_REVIEW = {
+    "citation_text": "Tan CSS, Lee SWH. Warfarin and food, herbal or dietary supplement interactions: a systematic "
+                     "review. Br J Clin Pharmacol. 2021;87(2):352-374.",
+    "citation_url": "https://pubmed.ncbi.nlm.nih.gov/32478963/", "pmid": "32478963"}
+
 RULES = [
     ((C, "NSAIDs"), (C, "Anticoagulants"), "major", "established", "high",
      "NSAIDs irritate the stomach lining and affect platelets, adding to the bleeding risk of anticoagulants.",
@@ -380,10 +391,10 @@ RULES = [
      "Tell your doctor you take it; they may want to monitor blood sugar."),
     ((C, "Thyroid hormones"), (I, "ashwagandha"), "moderate", "limited", "medium",
      "Ashwagandha may raise thyroid hormone levels, adding to levothyroxine.",
-     "Tell your doctor you take ashwagandha."),
+     "Tell your doctor you take ashwagandha.", ASHWAGANDHA_REVIEW),
     ((C, "Benzodiazepines"), (I, "ashwagandha"), "moderate", "theoretical", "low",
      "Ashwagandha has sedative effects that may add to benzodiazepines.",
-     "Tell your doctor you take ashwagandha."),
+     "Tell your doctor you take ashwagandha.", ASHWAGANDHA_REVIEW),
     ((C, "Loop diuretics"), (I, "yashtimadhu"), "moderate", "probable", "medium",
      "Licorice lowers potassium and adds to the potassium loss from loop diuretics.",
      "Tell your doctor you take licorice."),
@@ -416,6 +427,10 @@ RULES = [
     *[((I, m), (C, "Fluoroquinolones"), "moderate", "established", "high",
        f"{m.capitalize()} binds fluoroquinolone antibiotics in the gut, so less of the antibiotic is absorbed.",
        "Ask your doctor or pharmacist how far apart to take them.") for m in ("calcium", "iron", "zinc", "magnesium")],
+    # Herb-drug from the warfarin systematic review: ginger is one of the herbs it lists as raising bleeding risk.
+    ((I, "warfarin"), (I, "shunthi"), "moderate", "limited", "medium",
+     "Ginger (shunthi, also in Trikatu) is reported to add to warfarin's effect and raise the risk of bleeding.",
+     "Tell your doctor you take ginger or Trikatu; they may want to check your INR.", WARFARIN_HERB_REVIEW),
 ]
 
 SEED_SOURCE, SEED_VERSION = "MEDBUDDY_SEED", "dev-seed-1"
@@ -461,12 +476,15 @@ def seed(db: Session) -> None:
 
     dv =_get_or_add(db, DatasetVersion, {"source": SEED_SOURCE, "version": SEED_VERSION},
                      licence_note="Hand-written development rules. Not clinically reviewed.")
-    for n, (a, b, sev, ev, rel, mech, mgmt) in enumerate(RULES, 1):
+    for n, (a, b, sev, ev, rel, mech, mgmt, *cite) in enumerate(RULES, 1):
         (at, ak), (bt, bk) = sorted([(t, (classes if t == C else ing)[k].id) for t, k in (a, b)])
-        _get_or_add(db, InteractionRule, {"subject_a_type": at, "subject_a_id": ak, "subject_b_type": bt,
-                                          "subject_b_id": bk, "source": SEED_SOURCE},
-                    severity=sev, evidence_level=ev, clinical_relevance=rel, mechanism=mech, management=mgmt,
-                    source_record_id=f"SEED-{n:04d}", dataset_version_id=dv.id, review_status="UNREVIEWED")
+        rule = _get_or_add(db, InteractionRule, {"subject_a_type": at, "subject_a_id": ak, "subject_b_type": bt,
+                                                 "subject_b_id": bk, "source": SEED_SOURCE},
+                           severity=sev, evidence_level=ev, clinical_relevance=rel, mechanism=mech, management=mgmt,
+                           source_record_id=f"SEED-{n:04d}", dataset_version_id=dv.id, review_status="UNREVIEWED")
+        if cite and rule.citation_text is None:  # fill a citation found later; never overwrite one already stored
+            for k, v in cite[0].items():
+                setattr(rule, k, v)
 
     must_alert.load(db)  # after the seed ingredients, so shared drugs (tramadol, rifampicin, ...) are reused
 

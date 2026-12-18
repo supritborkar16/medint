@@ -99,6 +99,23 @@ def test_herb_drug(db):
     assert check(db, "Triphala Churna", "Warf 5")["outcome"] == NONE_FOUND
 
 
+def test_ginger_in_trikatu_with_warfarin_is_cited(db):
+    r = check(db, "Trikatu Churna", "Warf 5")
+    assert r["outcome"] == FOUND and rule_pairs(r) == {frozenset(("shunthi", "warfarin"))}
+    f = r["interactions"][0]
+    assert f["source"]["pmid"] == "32478963" and f["source"]["review_status"] == "UNREVIEWED"
+    assert f["alert_tier"] == "check"
+
+
+def test_pairs_group_findings_and_tier_them(db):
+    r = check_interactions(db, [P(db, "Combiflam"), P(db, "Ecosprin 75")])
+    [pair] = r["pairs"]
+    assert pair["severity"] == min((f["severity"] for f in r["interactions"]),
+                                   key=["major", "moderate", "minor", "unknown"].index)
+    assert sorted(pair["finding_indexes"]) == list(range(len(r["interactions"])))
+    assert pair["alert_tier"] in ("serious", "check", "info")
+
+
 def test_unverified_product_is_unable_to_assess(db):
     local = Product(brand_name="Local Triphala", search_name="local triphala", dosage_form="churna", route="oral",
                     verification_status=UNVERIFIED, composition_text="Triphala 100 g")
